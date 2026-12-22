@@ -1,0 +1,315 @@
+# Legado 抄书 · 项目交接说明
+
+最后更新：2026-12-22 19:40（接管轮补测）
+当前状态：**核心链路 + Vector 管理器真实 UI 流程（全新安装模拟、仅选阅读 APP 失效、三作用域+重启生效）已在真机实测**；仍未在另一台新手机 / 非 MIUI ROM / 新版本 Legado 上实测。详见 `docs/验证报告-接管轮-20261222.md` 与 `evidence/` 编号 28–48。
+
+## 仓库结构
+
+| 路径 | 内容 |
+|---|---|
+| `module/` | Gradle 模块工程（源码 `app/src/main/java/com/seashell/legadocopy/`、`AndroidManifest.xml`、`xposed-stub/`） |
+| `docs/MAPPING.md` | 真机 Legado Vox 1.2.0 (10023) 混淆映射与 Hook 点（改 Hook 前必读） |
+| `docs/验证报告-接管轮-20261222.md` | 接管轮真机验证报告（Vector 管理器 UI 流程、仅选 APP 失效、三作用域+重启） |
+| `docs/INDEX.md` | 交接包索引 |
+| `evidence/` | 01–48 号真机截图 / 日志 / CLI 记录 |
+| Releases | `v0.1.0`：`Legado抄书-0.1.0-release.apk`（sha256 `e7d736ba…`）与完整交接包 zip |
+
+> 下文中的 `copy-mode\handoff\`、`module\` 等路径为开发机原始布局；在本仓库中对应 `docs/` 与 `module/`。
+
+---
+
+## 0. 一句话概括
+
+为小米 11 上的 Legado Vox 做的一个**独立 Vector/Xposed 模块**（不改 Legado 本体）：
+在阅读页按「电源键 + 音量减」把截屏手势替换为「抄书模式」，逐行对照原文手写输入，错误字符中国红标红，自动/手动换行、回退修改、键盘可见分页，抄写内容本地长期保存；再按一次组合键退出并回到原阅读位置。
+
+---
+
+## 1. 需求口径（不可动摇的约束，改之前先确认）
+
+1. **形态**：必须是外挂模块（Vector/Xposed），**不得**修改、重打包、替换 Legado APK。
+2. **保留 Root + Vector**：原作者会持续更新 Legado，抄书功能不一定被上游采纳；每有新版本靠模块适配层跟进，所以框架形态必须保留。
+3. **开源源码的作用有限**：`https://github.com/Autsunset/legado-vox` 只作为阅读器行为蓝图（页面发布、排版、菜单、翻页、章节流转）参考，**不能**用来编译"改版 Legado"，也不能直接按源码类名 Hook（真机 APK 被 R8 混淆）。
+4. **触发键**：仅「电源键 + 音量减」。只在书籍阅读页接管；其他页面保持系统截屏原行为。
+5. **进入抄书后**：点中央**不能**弹出上下菜单栏；只能再用同一组合键退出。返回键只收键盘，不退出抄书。
+6. **排版规则**：原文每行下面插入一行空白输入行 → 页数变多可以接受（翻倍也行）；退出抄书后回到原阅读位置。
+7. **原文视觉**：进入抄书后原文字透明度降到 80%；新抄写的字保持原阅读器颜色与不透明度。
+8. **校验**：只有「普通文字 / 数字 / 中文逗号句号 / 英文逗号句号」严格校验；其他标点（感叹号、引号、省略号等）输错不标红。错误色为**中国红 `#E60012`**。
+9. **换行**：新行填满即自动前进（即使有错）；未填满可手动回车；回退旧行修改时**禁止**因满格立刻跳走，改对后才自动前进，手动回车始终可用。
+10. **段首缩进自动跳过**；字与字之间的空格必须自己打；行尾空白可忽略。
+11. **存储**：抄写内容长期保存在本机，按书籍隔离；不改原书文件、不做云同步。
+12. **不考虑夜间模式**（用户明确说不用）。
+
+---
+
+## 2. 资产清单
+
+根目录：`C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\`
+
+| 资产 | 路径 | 说明 |
+|---|---|---|
+| 交接目录 | `copy-mode\handoff\` | 本次整理，含本文件、映射表、源码副本、证据截图 |
+| 模块源码（工作版） | `copy-mode\module\` | Gradle 工程，可直接构建 |
+| **release APK** | `copy-mode\module\app\build\outputs\apk\release\app-release.apk` | 干净版，调试入口已移除，手机上装的就是它 |
+| 真机 APK | `copy-mode\probe\legadovox.apk` | 手机实际安装的 Legado Vox 1.2.0 |
+| 完整反编译 | `copy-mode\probe\actual-full` | 含反编译器自动字段别名，**不能**直接用于运行时 |
+| **原始名反编译** | `copy-mode\probe\actual-raw` | 运行时字段名唯一可信来源 |
+| 系统类反编译 | `copy-mode\probe\KeyCombinationManager.java`、`PhoneWindowManager.java` | 组合键与截屏链路 |
+| 系统服务 jar | `copy-mode\probe\services.jar` | 抽自手机 |
+| Legado 源码 | `legado-vox\repo`（分支 `copy-mode-source`，基于 tag `1.2.0`） | 只读参考，未改主分支 |
+| WebDAV 备份 | `legado-vox\webdav_backup\backup2026-*.zip` | 三份配置备份（已交付过） |
+| 手机配置备份 | `legado-vox\phone_backup\` | settings.preferences_pb、readConfig.json 等 |
+| 真机截图 | `copy-mode\*.png`（约 100 张） | 原始过程截图；关键 27 张已归档到 `handoff\evidence\` |
+
+---
+
+## 3. 运行时架构（三层）
+
+```
+系统进程 (android / system_server)
+  └─ SystemScreenshotHook：拦截 power+vol-down 组合 → 消费按键、掐掉截屏
+        │ 广播 TOGGLE
+        ▼
+Legado 进程 (io.github.autsunset.legadovox)
+  ├─ ReaderHook：阅读器 attach/dispose、页面窗口发布、菜单屏蔽、按键转发
+  │     │
+  │     ▼
+  └─ CopyOverlay：全屏覆盖层，重绘原文 + 插入输入行 + 校验 + 分页 + 存储
+        │
+        ▼
+     CopyStore：/data/data/<pkg>/files/legado_copy/<sha256(bookUrl)>.json
+```
+
+反向状态回传：ReaderHook 每 5 秒（及 attach/detach/resume/pause 时）发 `READER_STATE` 广播，系统侧据此判断"当前是否在阅读页"，从而决定接管还是放行截屏。超过 15 秒没收到状态即视为失效，避免 App 崩溃后快捷键永久被劫持。
+
+### 代码文件
+
+| 文件 | 职责 |
+|---|---|
+| `CopyModule.java` | Xposed 入口，按包名分发：`android` → 系统 Hook，目标包 → 阅读 Hook |
+| `SystemScreenshotHook.java` | 组合键状态机、截屏取消、前台校验、状态接收 |
+| `ReaderHook.java` | 混淆版阅读器 Hook、覆盖层挂载、菜单屏蔽、按键拦截 |
+| `CopyOverlay.java` | 覆盖层本体：分行、分页、绘制、输入连接、校验、回退状态（最大文件，约 38KB） |
+| `CopyStore.java` | 按书隔离的 JSON 持久化 |
+
+---
+
+## 4. 关键运行事实
+
+### 4.1 混淆映射
+见 `MAPPING.md`（同目录）。**改 Hook 前必读**，尤其别用反编译器的 `f9171i` 之类别名。
+
+### 4.2 分行算法
+不按字形顶端分行，而是按 `baselinePx` 聚组，行距取相邻基线差。早期按顶端分会把同一视觉行的中文/数字/标点拆开叠字——这个坑已经踩过。
+
+### 4.3 分页
+- 覆盖层用**不透明底色**重绘正文区域（半透明会让底层 Compose 阅读页透上来造成局部叠字），但保留原章节标题栏。
+- 键盘高度纳入分页高度：实测豆包输入法 `984px`，同一内容产生 4–5 个键盘可见子页。
+- 抄书分页独立于原书分页；最后一页再前进才触发原阅读器翻页（`bx.sb.h`）。
+
+### 4.4 输入法事实（豆包输入法 `com.bytedance.android.doubaoime/.ImeService`）
+- 中文候选上屏 = `commitText`，不会误触发自动换行。
+- 「继续」键 = `IME_ACTION_NEXT`，可作手动下一行。
+- 删除键 = `KEYCODE_DEL`，行首删除回退上一行。
+- 拼音组合状态下点「确定」会上屏**原始拼音文本**（如 `q`）——这是输入法自身行为，不是模块 bug；该文本会按错字标红。
+- **ADB `input text` 注入中文不可靠**，会绕过输入法组合过程。中文验证必须点屏幕键盘。
+
+### 4.5 存储格式
+```json
+{"version":1,"lastLineKey":"6:1098:34d5fc5b",
+ "entries":[{"key":"6:140:f90fbf6","text":"降，地里还吭哧吭"}]}
+```
+`key = chapterIndex:chapterPosition:hex(source.hashCode())`，所以同一行在不同分页下仍能对上；`lastLineKey` 用于重进时恢复活动行。
+
+---
+
+## 5. 构建
+
+```powershell
+$env:JAVA_HOME='C:\windows软件编译\jdk17'
+$env:ANDROID_HOME='C:\windows软件编译\android-sdk'
+$env:ANDROID_SDK_ROOT='C:\windows软件编译\android-sdk'
+& 'C:\Users\Administrator\.gradle\wrapper\dists\gradle-8.7-bin\bhs2wmbdwecv87pi65oeuq5iu\gradle-8.7\bin\gradle.bat' `
+  -p 'C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\module' clean assembleRelease
+```
+
+- AGP 8.1.4 / Gradle 8.7 / compileSdk 34 / minSdk 26 / 纯 Java、无 AndroidX 运行依赖。
+- 官方 Xposed API 下载 404，项目内自带 compileOnly 桩 `app\libs\xposed-api-stub.jar`（不进运行时）。
+- 构建日志里 `android.jar` 路径乱码告警是 GBK 控制台显示问题，不影响产物。
+
+---
+
+## 6. 安装 / 生效 / 验证
+
+### 6.1 安装（MIUI 上普通 `adb install` 会被取消，必须走 Root）
+```powershell
+$adb='F:\D\10-工具\platform-tools\adb.exe'
+$apk='C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff\Legado抄书-0.1.0-release.apk'
+# release sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b
+# Git Bash 下 push 远程路径要防路径转换：MSYS_NO_PATHCONV=1
+MSYS_NO_PATHCONV=1 & $adb -s 32ae2fcf push $apk /data/local/tmp/legado-copy.apk
+& $adb -s 32ae2fcf shell su 0 -c "sha256sum /data/local/tmp/legado-copy.apk; pm install -r /data/local/tmp/legado-copy.apk"
+& $adb -s 32ae2fcf shell su 0 -c "sha256sum `$(pm path com.seashell.legadocopy | sed s/package://)"
+```
+注意：`su -c "..."` 在本机 ADB 上会**卡住超时**，统一用 `su 0 -c "..."`。
+⚠️ `/data/local/tmp/legado-copy.apk` 里曾遗留旧的不同 APK（`eae166f8…`）：直接 `pm install -r` 会装错包。**每次 push 后先 `sha256sum` 核对 `e7d736ba…`**，安装后再核对设备上的 `base.apk`。
+⚠️ 全新安装后，模块在 Vector 里是 **disabled**，且作用域为空；需要按 6.2 手动启用并选作用域。
+
+### 6.2 Vector 作用域（关键：只勾目标包**实测无效**）
+
+Vector v2.2 (JingMatrix)，CLI：`/data/adb/modules/zygisk_vector/cli`（子命令以 `cli --help` 为准，本版本是 `modules ls` / `scope ls <模块包名>`，旧文档的 `scope list` 已不可用）。
+
+必须同时勾选**三项**（实测只勾「阅读 Vox」重启后组合键仍是 MIUI 系统截屏，见证据 39/46）：
+- `io.github.autsunset.legadovox` / `0` —— 阅读器覆盖层
+- `android` / `0` —— 系统进程，负责组合键接管
+- `system` / `0` —— System Framework（`system_server`，description 显示“所有用户共用的同一个进程”）；只配 `android/0` 时系统 Hook 不加载，补上 `system/0` 才成功
+
+**管理器 UI 实际操作（新机/换机照这个做）：**
+1. 模块列表 → 搜 `Legado` → 点「Legado抄书」→ 右上角**开关打开**（全新安装默认是 disabled）。
+2. 进入作用域页 → 点搜索框输入 `legado` → 勾选「阅读 Vox」。
+3. 点顶部**筛选**图标（漏斗）→ 点亮「系统应用」筛选项（**默认是关的，不开看不到系统条目，搜索也不出现**）。
+4. 关闭筛选面板/收起键盘（**键盘会盖住底部「应用」栏，必须先按返回收起键盘**）：
+   - 搜索 `android` 勾选「Android 系统」；搜索 `system` 或清空搜索在列表里勾选「System Framework」。
+   - 勾选后条目会置顶，便于核对三项都在。
+5. 底部待应用栏显示“将新增 N 项…”→ 点**应用** → toast“作用域已应用。”。
+6. 涉及 `android`/`system` 时 Vector 会弹窗“系统框架尚未应用此更改”，选**软重启**（或手动重启手机）。只改阅读 APP 作用域不需要重启，force-stop 目标 APP 后重开即可。
+
+CLI 核对/等效操作：
+```powershell
+su 0 -c "/data/adb/modules/zygisk_vector/cli modules ls"                     # 看 STATUS 是否 enabled
+su 0 -c "/data/adb/modules/zygisk_vector/cli scope --json ls com.seashell.legadocopy"   # 应返回 3 项
+```
+改完系统侧作用域后必须软重启/重启手机（system_server 只在启动时加载一次模块）。
+
+### 6.2.1 模块在 Vector 里是否可见（自检口径）
+
+模块是标准 Xposed 模块，元数据齐全，Vector 管理器会把它列进模块列表，作用域页也能按应用名搜到 Legado：
+
+- `AndroidManifest.xml` 里 `<meta-data android:name="xposedmodule" android:value="true"/>` + `xposeddescription` + `xposedminversion=82`
+- `assets/xposed_init` 内容为 `com.seashell.legadocopy.CopyModule`
+- 应用名「Legado抄书」，包名 `com.seashell.legadocopy`
+- 实测（证据 28–34）：模块列表可见；全新安装后显示为停用（“1 个模块中有 0 个已启用”），打开详情页右上角开关后 `cli modules ls` 变 `enabled`；搜索 `legado` 在作用域页可找到「阅读 Vox」。
+- ⚠️ 装好模块后**先开模块开关**，再去作用域勾选；只开模块不选作用域不会生效。
+
+判断"是否真的被 Vector 识别并生效"，不要看管理器里的开关颜色，看日志：
+```powershell
+& $adb -s 32ae2fcf logcat -d -s LegadoCopy:I
+```
+出现 `reader hooks installed for obfuscated 1.2.0` 就说明模块已被注入 Legado 进程；出现 `reader attached, pageWindow=true` 说明阅读页 Hook 挂上了。若一条都没有，就是模块没被加载（作用域没勾、没重启、或 Zygisk 未启用），与代码无关。
+
+### 6.3 验证命令
+```powershell
+# 模拟组合键（原生，非 sendevent，可靠）
+& $adb -s 32ae2fcf shell input keycombination -t 100 26 25
+
+# 看日志
+& $adb -s 32ae2fcf logcat -d -s LegadoCopy:I
+
+# 确认没产生系统截图
+& $adb -s 32ae2fcf shell "ls -lt /sdcard/DCIM/Screenshots | head -4"
+```
+正常日志序列：`reader attached, pageWindow=true` → `system reader active=true` → `copy combination detected` → `copy mode entered` → `keyboard height=984, subPages=N`；退出时 `copy mode exited`。
+
+---
+
+## 7. 已验证（有真机截图证据，见 `evidence\`）
+
+| # | 能力 | 证据 |
+|---|---|---|
+| 1 | 重启手机后模块自动加载（系统 Hook + 阅读 Hook 均生效） | 01/02/03 |
+| 2 | 组合键进入抄书，且截图目录无新增、无截屏预览 | 03/20 |
+| 3 | release 版错误字符中国红 | 04、13 |
+| 4 | 组合键退出，恢复普通阅读页 | 05 |
+| 5 | 退出后点中央可正常唤出上下菜单 | 06 |
+| 6 | 抄书模式中央点击不弹菜单 | 21 |
+| 7 | 进出抄书前后阅读位置一致 | 09/10 |
+| 8 | 跨章：第 7 章自动进入第 8 章，覆盖层继续工作 | 11 |
+| 9 | 抄书子页末再前进触发原阅读器翻页 | 12 |
+| 10 | 整行正确自动下一行 | 14 |
+| 11 | 未填满可手动回车下一行 | 15、22 |
+| 12 | 回退旧行进入 review 状态不跳走，改对后自动前进 | 16/17 |
+| 13 | 满格但有错仍自动前进 | 19 |
+| 14 | 其他标点（感叹号/引号）容错不标红 | 18 |
+| 15 | 行首删除回退上一行 | 23 |
+| 16 | 中文候选上屏并逐字格标红 | 24 |
+| 17 | 不透明底色消除叠字 | 25 |
+| 18 | 强制停止后重进，已抄内容复现 | 26 |
+| 19 | 段首缩进自动跳过 | 27 |
+| 20 | 两本书各自独立 JSON，互不污染 | 08 |
+| 21 | release 版调试广播已失效（`am broadcast ... QA_INPUT` 无写入） | 07 |
+| 22 | 阅读页外组合键仍正常截屏（桌面实测生成截图） | 已实测，未单独归档 |
+| 23 | Vector 模块列表可见「Legado抄书 0.1.0」 | 28 |
+| 24 | 作用域页搜索 `legado` 可找到「阅读 Vox」，勾选+应用后 CLI 立即生效 | 30/31/35 |
+| 25 | 全新安装后模块默认停用、作用域为空；手动开开关后启用 | 32/33/34 |
+| 26 | **只勾阅读 APP：重启后组合键仍是 MIUI 系统截屏（无效）** | 39/46 |
+| 27 | 作用域页「系统应用」筛选默认关；开启后可见并勾选 Android 系统 / System Framework | 36/37/43/44 |
+| 28 | 三作用域应用后弹出“系统框架尚未应用此更改→软重启”提示 | 38 |
+| 29 | 三作用域+重启后：重启后首次进入阅读页即可组合键进抄书、不产生系统截图 | 40/45/48 |
+| 30 | 卸载→重装 release→启用→选作用域→应用→重启 全流程可复现，抄写进度保留 | 45/47 |
+| 31 | 抄书模式返回键只收键盘，点输入行键盘展开并恢复分页 | 41/42 |
+| 32 | 4 本书各自独立 JSON；连续 56 次翻页无崩溃 | 48 + 本轮日志 |
+
+---
+
+## 8. 未完成 / 待验证（下一轮重点）
+
+1. **章节加载失败、网络错误**：接管轮开启飞行模式并关闭 Wi-Fi/数据（`Active default network: none`）后，跳第 1669/1670 章仍能加载（该书章节已本地缓存），**未能构造失败场景**。代码走查：空页不会生成抄写行，但不透明覆盖层会盖住底层错误页（显示空白），未实机验证。
+2. **输入法切换（双拼↔26 键）**中途重排未测；键盘收起/展开本轮已实测通过（证据 41/42）。
+3. **跨章边界**只验证了 7→8；本轮验证连续 56 次翻页不崩，但未再次到章末（第 8 章较长），“章末不足一页的短章”仍未测。
+4. **新手机 / 新 ROM**：本轮只在同一台 MIUI M2011K2C 上模拟了“卸载→重装→选作用域→重启”（通过），**未在第二台真机 / 非 MIUI ROM 上实测**；系统侧依赖 `PhoneWindowManager#interceptScreenshotChord`、`KeyCombinationManager#interceptKey/isKeyConsumed/isPowerKeyIntercepted/getKeyInterceptTimeout`，换 ROM 需重核。
+5. **Legado 升级**：任何新 versionCode 都必须重新对 `actual-raw` 核对混淆映射，模块不会自动兼容。
+6. **多书隔离**：已扩到设备上全部 4 本（4 个 hash JSON），未做 5 本以上。
+7. 无设置界面：透明度、错误色、存储位置都是代码常量。
+
+---
+
+## 9. 已知坑（省时间用）
+
+1. **别用反编译器的自动字段别名**（`f9171i` 等），运行时一定 `ClassNotFoundException`/`NoSuchField`。以 `actual-raw` 为准。
+2. **GitHub 源码类名与真机 APK 不一致**（源码 `ReadBookController` 等在 release 里不存在）。按源码类名写 Hook 必失败。
+3. **MIUI 普通 `adb install` 会被静默取消**，看到 "取消" 不是构建失败，换 Root `pm install`。
+4. **`su -c` 会卡住 ADB 超时**，用 `su 0 -c`。
+5. **手机自动息屏会打断长测试**：ExtremePowerSaver 里"7 分 27 秒无触屏自动息屏"曾导致连续回车测试中断、误判为崩溃。测长链路前先设常亮或临时关掉。
+6. **`uiautomator dump` 的 bounds 与视觉位置可能不符**（书架书本节点坐标曾误导点击），以截图为准，必要时按 `content-desc` 定位。
+7. **半透明覆盖层会透出底层 Compose 文字**造成"叠字"，必须不透明重绘正文。
+8. **ADB 注入中文不可靠**，别用它证明中文功能。
+9. `GET /sdcard` 用 `su 0 -c "cat ..."` 读应用私有目录时，部分文件受 SELinux 限制会 `Permission denied`，先 `cp` 到 `/sdcard` 再拉。
+10. 调试期曾用 `BuildConfig.DEBUG` 门控的 `QA_INPUT` 广播驱动测试输入；**release 已彻底移除**，不要为了"方便测试"再加回——加回就等于开了外部写入后门。
+11. `/data/local/tmp/legado-copy.apk` 可能留有旧包（接管轮发现 `eae166f8…`）：push 后必须 `sha256sum` 必须是 `e7d736ba…` 再装；Git Bash 下 `adb push` 远程路径要用 `MSYS_NO_PATHCONV=1`，否则路径会被转成 Windows 路径导致上传失败。
+12. 全新安装的模块在 Vector 里默认 **disabled**；且作用域页的**系统应用筛选默认关闭**，不开就找不到 Android 系统 / System Framework。一页流程：开模块开关 → 筛选开“系统应用” → 搜 legado/android/system 勾三项 → 收键盘 → 点“应用” → 软重启。
+13. 作用域页的「应用」按钮在软键盘弹出时会被盖住（`uiautomator dump` 仍能 dump 到节点但点在键盘上无效）；先 `keyevent 4` 收键盘再点，点击坐标用 dump 的 bounds（真机 1080×2400）。
+14. 修改 `android` / `system` 作用域后管理器会弹“系统框架尚未应用此更改”，必须点“软重启”或手动重启；只改阅读 APP 作用域时 force-stop 目标 APP 重开即可生效。
+15. 手机 logcat 环形缓冲很小，`LegadoCopy` 长测试日志几分钟就被冲掉；每步验证后立刻 `logcat -d -s LegadoCopy:I` 落盘。`uiautomator dump` 的 bounds 是唯一可靠点击坐标，截图会被缩放，目测坐标会点偏。
+
+---
+
+## 10. 换新手机 / 新版本 Legado 的迁移清单
+
+1. 新机装 Magisk + Vector（v2.2 或更新），确认 Zygisk 开启。
+2. 核对并安装本模块 release APK：`sha256` 必须为 `e7d736ba…`（见 6.1），用 Root `pm install -r`（MIUI 普通 `adb install` 会被取消）。
+3. 打开 Vector 管理器 → 模块 → 搜 `Legado` → 点「Legado抄书」→ **打开右上角开关**（全新安装默认停用）。
+4. 同页作用域：搜 `legado` 勾「阅读 Vox」；点顶部**筛选**打开「系统应用」；再搜 `android` 勾「Android 系统」、搜 `system`（或列表里）勾「System Framework」；收键盘 → 点底部「应用」→ 出现软重启提示时点**软重启**（或手动重启手机）。三项缺一不可——实测只勾阅读 Vox 会变回系统截屏（证据 39/46）。
+5. 拉新机上的 Legado APK → 重新反编译（原始名）→ 与 `MAPPING.md` 逐项核对；类名/字段/方法签名任一变化都要更新 `ReaderHook` 常量与 `CopyOverlay` 字段读取。
+6. 系统侧：确认 `PhoneWindowManager` 与 `KeyCombinationManager` 上述方法仍存在；不存在则按新 ROM 的截屏链路另找 Hook 点（先 `logcat -s LegadoCopy` 看 `screenshot chord type=..., source=...` 是否被调用）。
+7. 重启后跑第 6.3 节验证序列（应看到 `reader hooks installed` → `reader attached` → `system reader active=true` → `copy combination detected` → `copy mode entered`，且截屏目录无新增），再按第 7 节清单回归。
+8. 抄写数据不随模块迁移：需要保留就把旧机 `/data/data/io.github.autsunset.legadovox/files/legado_copy/*.json` 拷到新机同路径（属主 `u0_aXXX` 要改成新机的 uid）。
+
+---
+
+## 11. 下一轮建议（按性价比排序）
+
+1. 补异常场景：章节加载失败页、断网、键盘收起再展开 —— 这三项最容易造成"抄到假内容"或"界面卡住"。
+2. 加一个极简设置入口（长按标题栏或模块内 Activity），把透明度、错误色、字号暴露出来，不用每次改代码重编。
+3. 抄写内容导出（导出成 txt 分享），当前只能 root 拷 JSON。
+4. 多书批量审计脚本，顺带做成"抄写进度统计"。
+5. 上游跟进：等 Legado 出新版时按第 10 节流程做一次适配，把映射表版本化（`MAPPING-1.2.0.md`）。
+
+---
+
+## 12. 接管轮补测摘要（2026-12-22 19:08–19:35）
+
+详细过程、日志与结论见同目录 **`验证报告-接管轮-20261222.md`**，截图/文本证据为 `evidence\28`–`48`。
+
+一句话：**Vector 能看到模块（新装默认停用，需开开关）；作用域页能搜到并勾选「阅读 Vox」；只选阅读 APP 应用后无效（仍是系统截屏）；正确做法是「阅读 Vox + Android 系统 + System Framework」三项 → 应用 → 软重启/重启；这样在重启后实测有效期，且卸载重装模拟新机流程同样成立。**
+
+仍未实测：另一台新手机 / 非 MIUI ROM、新版本 Legado、断网/章节加载失败页（书籍全缓存造不出失败）、5 本以上多书。
