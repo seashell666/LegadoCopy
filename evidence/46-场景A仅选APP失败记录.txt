@@ -1,0 +1,20 @@
+场景 A：全新安装后，Vector 作用域只勾选「阅读 Vox」(io.github.autsunset.legadovox)，应用并重启手机。
+
+重启后 CLI 查询：
+  /data/adb/modules/zygisk_vector/cli status
+    Enabled Modules: 21
+  /data/adb/modules/zygisk_vector/cli scope ls com.seashell.legadocopy
+    io.github.autsunset.legadovox  0
+
+启动 Legado 后 logcat（19:21:07）：
+  12-22 19:21:07.550  4145  4145 I LegadoCopy: reader hooks installed for obfuscated 1.2.0
+打开书架第一本书进入阅读页（19:21:28）：
+  12-22 19:21:28.191  4145  4145 I LegadoCopy: reader attached, pageWindow=true
+
+按电源键+音量减（input keycombination -t 100 26 25）后：
+  - logcat 中没有 "copy combination detected" / "copy mode entered"
+  - /sdcard/DCIM/Screenshots 新增系统截图：
+    -rwxrwx--- 1 u0_a218 media_rw 402652 2026-12-22 19:21 Screenshot_2026-12-22-19-21-33-430_io.github.autsunset.legadovox.jpg
+  - 屏幕弹出 MIUI 截屏预览（见 39-仅选阅读Vox重启后组合键变成系统截屏.png）
+
+结论：只选阅读 APP 时，阅读器侧 Hook 加载了，但系统侧组合键拦截不加载，按组合键仍然是 MIUI 普通截屏，不会进入抄书模式。

@@ -1,0 +1,964 @@
+package com.seashell.legadocopy;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import de.robv.android.xposed.XposedHelpers;
+
+/** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
+final class CopyOverlay extends FrameLayout {
+    private static final int CHINA_RED = 0xFFE60012;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private final Activity activity;
+    private final Object controller;
+    private final CopyStore store;
+    private final Class<?> textElementClass;
+    private final CopyCanvas canvasView;
+    private final HiddenEditText editor;
+    private final Map<String, Typeface> typefaces = new HashMap<>();
+
+    private Object pageWindow;
+    private Object background;
+    private Object originalPage;
+    private String originalPageSignature = "";
+    private List<SourceLine> sourceLines = new ArrayList<>();
+    private List<CopyPage> copyPages = new ArrayList<>();
+    private int copyPageIndex;
+    private SourceLine activeLine;
+    private boolean reviewMode;
+    private boolean suppressText;
+    private boolean advancePosted;
+    private boolean closed;
+    private float downX, downY;
+    private int pendingPageRequest = 0;
+    private boolean pendingFirstLine = true;
+    private int keyboardBottom;
+
+    CopyOverlay(Activity activity, Object controller, Object pageWindow, Object background) {
+        super(activity);
+        this.activity = activity;
+        this.controller = controller;
+        this.pageWindow = pageWindow;
+        this.background = background;
+        this.store = CopyStore.open(activity);
+        this.textElementClass = XposedHelpers.findClass("mt.i", activity.getClassLoader());
+
+        setClickable(true);
+        setFocusable(false);
+        setElevation(100000f);
+        setWillNotDraw(false);
+
+        canvasView = new CopyCanvas(activity);
+        addView(canvasView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        editor = new HiddenEditText(activity);
+        editor.setAlpha(0f);
+        editor.setTextColor(Color.TRANSPARENT);
+        editor.setBackgroundColor(Color.TRANSPARENT);
+        editor.setTextSize(1f);
+        editor.setSingleLine(true);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        LayoutParams editParams = new LayoutParams(4, 4);
+        editParams.gravity = Gravity.TOP | Gravity.START;
+        addView(editor, editParams);
+
+        editor.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                onEditorTextChanged(s);
+            }
+        });
+        editor.setOnEditorActionListener((v, actionId, event) -> {
+            CopyModule.log("IME onEditorAction=" + actionId + ", event=" + keyName(event));
+            manualNextLine();
+            return true;
+        });
+        editor.setOnKeyListener((v, keyCode, event) -> {
+            CopyModule.log("IME view key=" + KeyEvent.keyCodeToString(keyCode) + ", action=" + event.getAction());
+            if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) manualNextLine();
+                return true;
+            }
+            if (keyCode == KeyEvent.KEYCODE_DEL) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && editor.getSelectionStart() == 0) {
+                    previousLine();
+                }
+                return event.getAction() == KeyEvent.ACTION_UP || editor.getSelectionStart() == 0;
+            }
+            return false;
+        });
+
+        setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                bottom = insets.isVisible(WindowInsets.Type.ime())
+                        ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+            } else {
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            if (bottom != keyboardBottom) {
+                keyboardBottom = bottom;
+                if (originalPage != null) MAIN.post(this::relayoutForKeyboard);
+            }
+            return insets;
+        });
+        setPageWindow(pageWindow, 0, true, null);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        requestApplyInsets();
+    }
+
+    private void relayoutForKeyboard() {
+        if (closed || originalPage == null) return;
+        String key = activeLine == null ? store.lastLineKey : activeLine.key;
+        setPageWindow(pageWindow, copyPageIndex, true, key);
+        CopyModule.log("keyboard height=" + keyboardBottom + ", subPages=" + copyPages.size());
+    }
+
+    void setReaderBackground(Object value) {
+        background = value;
+        canvasView.invalidate();
+    }
+
+    void onExternalWindow(Object newWindow) {
+        if (closed || newWindow == null) return;
+        try {
+            Object newPage = XposedHelpers.getObjectField(newWindow, "b");
+            if (newWindow == pageWindow || (originalPage != null &&
+                    originalPageSignature.equals(pageSignature(newPage)))) {
+                pageWindow = newWindow;
+                return;
+            }
+        } catch (Throwable ignored) {}
+        String activeKey = activeLine == null ? store.lastLineKey : activeLine.key;
+        pageWindow = newWindow;
+        setPageWindow(newWindow, copyPageIndex, true, activeKey);
+    }
+
+    private void setPageWindow(Object window, int requestedPage, boolean firstLine, String preferredKey) {
+        pageWindow = window;
+        originalPage = XposedHelpers.getObjectField(window, "b");
+        originalPageSignature = pageSignature(originalPage);
+        sourceLines = extractLines(originalPage);
+        paginate();
+        CopyModule.log("copy layout: sourceLines=" + sourceLines.size() + ", subPages=" + copyPages.size());
+        if (copyPages.isEmpty()) {
+            copyPageIndex = 0;
+            activeLine = null;
+            setEditorText("");
+            canvasView.invalidate();
+            return;
+        }
+
+        int targetPage = requestedPage < 0 ? copyPages.size() - 1 : Math.min(requestedPage, copyPages.size() - 1);
+        if (preferredKey != null && !preferredKey.isEmpty()) {
+            for (int i = 0; i < copyPages.size(); i++) {
+                for (PlacedLine placed : copyPages.get(i).lines) {
+                    if (placed.line.key.equals(preferredKey)) {
+                        targetPage = i;
+                        firstLine = true;
+                        break;
+                    }
+                }
+            }
+        }
+        copyPageIndex = Math.max(0, targetPage);
+
+        SourceLine target = null;
+        if (preferredKey != null) {
+            for (PlacedLine placed : currentPlacedLines()) {
+                if (placed.line.key.equals(preferredKey)) { target = placed.line; break; }
+            }
+        }
+        if (target == null && store.lastLineKey != null) {
+            for (PlacedLine placed : currentPlacedLines()) {
+                if (placed.line.key.equals(store.lastLineKey)) { target = placed.line; break; }
+            }
+        }
+        List<PlacedLine> placed = currentPlacedLines();
+        if (target == null && !placed.isEmpty()) {
+            target = firstLine ? placed.get(0).line : placed.get(placed.size() - 1).line;
+            if (firstLine) {
+                for (PlacedLine item : placed) {
+                    if (!isFull(item.line)) { target = item.line; break; }
+                }
+            }
+        }
+        setActiveLine(target, target != null && isFull(target));
+        canvasView.invalidate();
+    }
+
+    private String pageSignature(Object page) {
+        StringBuilder builder = new StringBuilder();
+        builder.append(String.valueOf(XposedHelpers.getObjectField(page, "a")));
+        builder.append('|').append(floatField(page, "d"));
+        builder.append('|').append(floatField(page, "e"));
+        builder.append('|').append(floatField(page, "f"));
+        builder.append('|').append(floatField(page, "g"));
+        List<?> elements = (List<?>) XposedHelpers.getObjectField(page, "h");
+        for (Object element : elements) {
+            builder.append('|').append(XposedHelpers.getObjectField(element, "c"));
+        }
+        return builder.toString();
+    }
+
+    private List<SourceLine> extractLines(Object page) {
+        List<SourceLine> result = new ArrayList<>();
+        if (page == null) return result;
+        try {
+            List<?> elements = (List<?>) XposedHelpers.getObjectField(page, "h");
+            List<Glyph> glyphs = new ArrayList<>();
+            for (Object element : elements) {
+                if (!textElementClass.isInstance(element)) continue;
+                Glyph glyph = new Glyph(element);
+                if (!glyph.value.isEmpty()) glyphs.add(glyph);
+            }
+            glyphs.sort(Comparator.comparingDouble((Glyph g) -> g.baseline).thenComparingDouble(g -> g.left));
+            List<Glyph> row = new ArrayList<>();
+            float rowBaseline = 0f;
+            for (Glyph glyph : glyphs) {
+                if (!row.isEmpty() && Math.abs(glyph.baseline - rowBaseline) > 2f) {
+                    addSourceLine(result, row);
+                    row = new ArrayList<>();
+                }
+                if (row.isEmpty()) rowBaseline = glyph.baseline;
+                row.add(glyph);
+            }
+            if (!row.isEmpty()) addSourceLine(result, row);
+            result.sort(Comparator.comparingDouble(line -> line.baseline));
+            for (int i = 0; i < result.size(); i++) {
+                SourceLine line = result.get(i);
+                float advance = i + 1 < result.size() ? result.get(i + 1).baseline - line.baseline : 0f;
+                if (advance <= 1f) advance = line.bottom - line.top;
+                if (advance <= 1f && i > 0) advance = result.get(i - 1).advance;
+                line.advance = Math.max(advance, 8f);
+                CopyModule.log("source[" + i + "] baseline=" + line.baseline + ", advance=" +
+                        line.advance + ", text=" + line.text.substring(0, Math.min(50, line.text.length())));
+            }
+        } catch (Throwable t) {
+            CopyModule.error("extract reader lines failed", t);
+        }
+        return result;
+    }
+
+    private void addSourceLine(List<SourceLine> output, List<Glyph> row) {
+        row.sort(Comparator.comparingDouble(g -> g.left));
+        SourceLine line = new SourceLine(row);
+        if (line.requiredCount() > 0) {
+            line.input = store.get(line.key);
+            output.add(line);
+        }
+    }
+
+    private void paginate() {
+        copyPages = new ArrayList<>();
+        if (sourceLines.isEmpty() || originalPage == null) return;
+        float contentTop = floatField(originalPage, "f");
+        float contentBottom = floatField(originalPage, "g");
+        if (contentBottom <= contentTop) {
+            contentTop = 0f;
+            contentBottom = floatField(originalPage, "e");
+        }
+        if (keyboardBottom > 0 && getHeight() > 0) {
+            float pageHeight = floatField(originalPage, "e");
+            float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+            float visibleBottom = (getHeight() - keyboardBottom) / (scaleY == 0f ? 1f : scaleY);
+            contentBottom = Math.min(contentBottom, visibleBottom - 12f);
+        }
+        CopyPage page = new CopyPage();
+        float y = contentTop;
+        for (SourceLine line : sourceLines) {
+            float pairHeight = line.advance * 2f;
+            if (!page.lines.isEmpty() && y + pairHeight > contentBottom) {
+                copyPages.add(page);
+                page = new CopyPage();
+                y = contentTop;
+            }
+            PlacedLine placed = new PlacedLine();
+            placed.line = line;
+            placed.originalBaseline = y + (line.baseline - line.top);
+            placed.inputBaseline = placed.originalBaseline + line.advance;
+            placed.inputTop = y + line.advance;
+            placed.inputBottom = y + pairHeight;
+            page.lines.add(placed);
+            y += pairHeight;
+        }
+        if (!page.lines.isEmpty()) copyPages.add(page);
+    }
+
+    private List<PlacedLine> currentPlacedLines() {
+        if (copyPageIndex < 0 || copyPageIndex >= copyPages.size()) return Collections.emptyList();
+        return copyPages.get(copyPageIndex).lines;
+    }
+
+    private void setActiveLine(SourceLine line, boolean review) {
+        activeLine = line;
+        reviewMode = review;
+        if (line != null) {
+            store.lastLineKey = line.key;
+            CopyModule.log("active line required=" + line.requiredCount() + ", review=" + review +
+                    ", text=" + line.text.substring(0, Math.min(60, line.text.length())));
+            setEditorText(line.input);
+        } else {
+            setEditorText("");
+        }
+        canvasView.invalidate();
+    }
+
+    private void setEditorText(String value) {
+        suppressText = true;
+        try {
+            editor.setText(value == null ? "" : value);
+            editor.setSelection(editor.getText().length());
+        } finally {
+            suppressText = false;
+        }
+    }
+
+    private void onEditorTextChanged(Editable editable) {
+        if (suppressText || activeLine == null || closed) return;
+        int composingStart = BaseInputConnection.getComposingSpanStart(editable);
+        int composingEnd = BaseInputConnection.getComposingSpanEnd(editable);
+        boolean composing = composingStart >= 0 && composingEnd >= 0 && composingStart != composingEnd;
+        String value = editable.toString();
+        List<String> graphemes = graphemes(value);
+        int required = activeLine.requiredCount();
+        if (!composing && graphemes.size() > required) {
+            value = truncateGraphemes(value, required);
+            setEditorText(value);
+        }
+        activeLine.input = value;
+        store.put(activeLine.key, value);
+        store.saveAsync();
+        canvasView.invalidate();
+
+        if (!composing && isFull(activeLine) && !advancePosted) {
+            if (!reviewMode || isAllCorrect(activeLine)) {
+                advancePosted = true;
+                MAIN.post(() -> {
+                    advancePosted = false;
+                    if (!closed) nextLine();
+                });
+            }
+        }
+    }
+
+    void manualNextLine() {
+        if (activeLine == null) return;
+        CopyModule.log("manual next line");
+        nextLine();
+    }
+
+    private void nextLine() {
+        List<PlacedLine> lines = currentPlacedLines();
+        if (lines.isEmpty()) { nextCopyPage(); return; }
+        int index = indexOfActive(lines);
+        if (index >= 0 && index + 1 < lines.size()) {
+            SourceLine next = lines.get(index + 1).line;
+            setActiveLine(next, isFull(next));
+            showKeyboard();
+        } else {
+            nextCopyPage();
+        }
+    }
+
+    private void previousLine() {
+        List<PlacedLine> lines = currentPlacedLines();
+        if (lines.isEmpty()) { previousCopyPage(); return; }
+        int index = indexOfActive(lines);
+        if (index > 0) {
+            SourceLine previous = lines.get(index - 1).line;
+            setActiveLine(previous, true);
+            showKeyboard();
+        } else {
+            previousCopyPage();
+        }
+    }
+
+    private int indexOfActive(List<PlacedLine> lines) {
+        for (int i = 0; i < lines.size(); i++) if (lines.get(i).line == activeLine) return i;
+        return -1;
+    }
+
+    private void nextCopyPage() {
+        if (copyPageIndex + 1 < copyPages.size()) {
+            copyPageIndex++;
+            List<PlacedLine> lines = currentPlacedLines();
+            setActiveLine(lines.isEmpty() ? null : lines.get(0).line, false);
+            showKeyboard();
+            canvasView.invalidate();
+        } else {
+            turnOriginal(true);
+        }
+    }
+
+    private void previousCopyPage() {
+        if (copyPageIndex > 0) {
+            copyPageIndex--;
+            List<PlacedLine> lines = currentPlacedLines();
+            SourceLine target = lines.isEmpty() ? null : lines.get(lines.size() - 1).line;
+            setActiveLine(target, true);
+            showKeyboard();
+            canvasView.invalidate();
+        } else {
+            turnOriginal(false);
+        }
+    }
+
+    private void turnOriginal(boolean next) {
+        pendingPageRequest = next ? 0 : -1;
+        pendingFirstLine = next;
+        Object result = ReaderHook.turnOriginalPage(next);
+        if (result == null) {
+            Toast.makeText(activity, next ? "没有下一页" : "没有上一页", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pageWindow = result;
+        setPageWindow(result, pendingPageRequest, pendingFirstLine, null);
+        showKeyboard();
+    }
+
+    boolean isPageKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_PAGE_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
+    boolean handleKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            hideKeyboard();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            manualNextLine();
+            return true;
+        }
+        if (keyCode == KeyEvent.KEYCODE_DEL) {
+            if (editor.getSelectionStart() == 0) previousLine();
+            return true;
+        }
+        if (!isPageKey(keyCode)) return false;
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_VOLUME_UP:
+            case KeyEvent.KEYCODE_PAGE_UP:
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                previousCopyPage();
+                break;
+            default:
+                nextCopyPage();
+                break;
+        }
+        return true;
+    }
+
+    void showKeyboard() {
+        if (closed || activeLine == null) return;
+        editor.requestFocus();
+        MAIN.postDelayed(() -> {
+            if (closed) return;
+            try {
+                InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+            } catch (Throwable ignored) {}
+        }, 120L);
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            imm.hideSoftInputFromWindow(editor.getWindowToken(), 0);
+        } catch (Throwable ignored) {}
+        editor.clearFocus();
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        store.saveNow();
+        hideKeyboard();
+        MAIN.removeCallbacksAndMessages(null);
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        return true;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                return true;
+            case MotionEvent.ACTION_UP:
+                float dx = event.getX() - downX;
+                float dy = event.getY() - downY;
+                if (Math.abs(dx) > 60f && Math.abs(dx) > Math.abs(dy) * 1.3f) {
+                    if (dx < 0) nextCopyPage(); else previousCopyPage();
+                } else {
+                    selectInputAt(event.getY());
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void selectInputAt(float y) {
+        if (originalPage == null) return;
+        float pageHeight = floatField(originalPage, "e");
+        float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+        float pageY = y / (scaleY == 0f ? 1f : scaleY);
+        for (PlacedLine placed : currentPlacedLines()) {
+            if (pageY >= placed.inputTop && pageY <= placed.inputBottom) {
+                setActiveLine(placed.line, isFull(placed.line));
+                showKeyboard();
+                return;
+            }
+        }
+    }
+
+    private final class CopyCanvas extends View {
+        CopyCanvas(Context context) { super(context); }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            drawReaderBackground(canvas);
+            if (originalPage == null) return;
+            float pageWidth = floatField(originalPage, "d");
+            float pageHeight = floatField(originalPage, "e");
+            float sx = pageWidth > 0 ? getWidth() / pageWidth : 1f;
+            float sy = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+            canvas.save();
+            canvas.scale(sx == 0f ? 1f : sx, sy == 0f ? 1f : sy);
+            for (PlacedLine placed : currentPlacedLines()) drawLinePair(canvas, placed);
+            canvas.restore();
+        }
+    }
+
+    private void drawReaderBackground(Canvas canvas) {
+        Drawable drawable = null;
+        int meanColor = 0;
+        if (background != null) {
+            try {
+                drawable = (Drawable) XposedHelpers.getObjectField(background, "a");
+                meanColor = intField(background, "b");
+            } catch (Throwable ignored) {}
+        }
+        if (meanColor == 0) meanColor = 0xFFF7F3EE;
+        canvas.save();
+        if (originalPage != null) {
+            // Keep the app's chapter header visible. Only the original body area needs
+            // an opaque underlay; covering the whole window would erase that header.
+            float bodyTop = floatField(originalPage, "f");
+            if (!sourceLines.isEmpty()) bodyTop = Math.min(bodyTop, sourceLines.get(0).top);
+            float pageHeight = floatField(originalPage, "e");
+            float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+            canvas.clipRect(0, Math.max(0f, bodyTop * scaleY - 2f), getWidth(), getHeight());
+        }
+        canvas.drawColor(0xFF000000 | (meanColor & 0x00FFFFFF));
+        if (drawable != null) {
+            Drawable.ConstantState state = drawable.getConstantState();
+            if (state != null) drawable = state.newDrawable(activity.getResources());
+            drawable.setBounds(0, 0, getWidth(), getHeight());
+            drawable.draw(canvas);
+        }
+        canvas.restore();
+    }
+
+    private void drawLinePair(Canvas canvas, PlacedLine placed) {
+        SourceLine line = placed.line;
+        for (Glyph glyph : line.glyphs) {
+            Paint paint = paintFor(glyph.style, false, true);
+            canvas.drawText(glyph.value, glyph.left + glyph.glyphOffsetX,
+                    placed.originalBaseline + (glyph.baseline - line.baseline), paint);
+        }
+        List<String> input = graphemes(line.input);
+        List<Glyph> slots = line.requiredGlyphs();
+        for (int i = 0; i < input.size() && i < slots.size(); i++) {
+            Glyph glyph = slots.get(i);
+            String typed = input.get(i);
+            boolean wrong = isWrong(glyph.value, typed);
+            Paint paint = paintFor(glyph.style, wrong, false);
+            float width = paint.measureText(typed);
+            float x = glyph.left + Math.max(0f, (glyph.width() - width) / 2f);
+            canvas.drawText(typed, x, placed.inputBaseline + (glyph.baseline - line.baseline), paint);
+        }
+        if (line == activeLine && editor.hasFocus()) drawCursor(canvas, placed, slots);
+    }
+
+    private void drawCursor(Canvas canvas, PlacedLine placed, List<Glyph> slots) {
+        if (slots.isEmpty()) return;
+        int selection = Math.max(0, editor.getSelectionStart());
+        int cp = Character.codePointCount(editor.getText().toString(), 0,
+                Math.min(selection, editor.getText().length()));
+        float x;
+        if (cp <= 0) x = slots.get(0).left;
+        else if (cp >= slots.size()) x = slots.get(slots.size() - 1).right;
+        else x = slots.get(cp).left;
+        Paint paint = paintFor(slots.get(Math.min(cp, slots.size() - 1)).style, false, false);
+        paint.setStrokeWidth(Math.max(2f, paint.getTextSize() / 24f));
+        canvas.drawLine(x, placed.inputTop + placed.line.advance * 0.18f,
+                x, placed.inputTop + placed.line.advance * 0.82f, paint);
+    }
+
+    private Paint paintFor(Object style, boolean wrong, boolean fadeOriginal) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        int color = 0xFF222222;
+        float textSize = 42f;
+        String fontPath = "";
+        String fontFamily = "sans-serif";
+        int fontWeight = 400;
+        boolean italic = false;
+        try {
+            color = intField(style, "a");
+            textSize = floatField(style, "b");
+            fontPath = (String) XposedHelpers.getObjectField(style, "c");
+            fontFamily = (String) XposedHelpers.getObjectField(style, "m");
+            fontWeight = intField(style, "d");
+            italic = booleanField(style, "e");
+            if (Color.alpha(color) == 0) {
+                Object fallback = XposedHelpers.getObjectField(style, "v");
+                if (fallback instanceof Number && ((Number) fallback).intValue() != 0) {
+                    color = ((Number) fallback).intValue();
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (wrong) color = CHINA_RED;
+        paint.setColor(color);
+        int alpha = Color.alpha(color);
+        if (fadeOriginal) alpha = Math.round(alpha * 0.8f);
+        paint.setAlpha(alpha);
+        paint.setTextSize(textSize);
+        paint.setTypeface(typefaceFor(fontPath, fontFamily, fontWeight, italic));
+        return paint;
+    }
+
+    private Typeface typefaceFor(String path, String family, int weight, boolean italic) {
+        String key = path + "|" + family + "|" + weight + "|" + italic;
+        Typeface cached = typefaces.get(key);
+        if (cached != null) return cached;
+        Typeface result;
+        try {
+            if (path != null && !path.isEmpty() && new File(path).isFile()) {
+                Typeface base = Typeface.createFromFile(path);
+                result = Typeface.create(base, weight, italic);
+            } else {
+                Typeface base = Typeface.create(family == null ? "sans-serif" : family, Typeface.NORMAL);
+                result = Typeface.create(base, weight, italic);
+            }
+        } catch (Throwable t) {
+            result = Typeface.create(Typeface.DEFAULT, weight, italic);
+        }
+        typefaces.put(key, result);
+        return result;
+    }
+
+    private boolean isFull(SourceLine line) {
+        return line != null && graphemes(line.input).size() >= line.requiredCount();
+    }
+
+    private boolean isAllCorrect(SourceLine line) {
+        if (!isFull(line)) return false;
+        List<String> input = graphemes(line.input);
+        List<Glyph> slots = line.requiredGlyphs();
+        for (int i = 0; i < slots.size(); i++) {
+            if (isWrong(slots.get(i).value, input.get(i))) return false;
+        }
+        return true;
+    }
+
+    private static boolean isWrong(String expected, String actual) {
+        // Only commas and periods are strict punctuation. Other punctuation accepts any glyph.
+        if (!expected.equals("，") && !expected.equals("。") &&
+                !expected.equals(",") && !expected.equals(".") && isPunctuation(expected)) {
+            return false;
+        }
+        return !expected.equals(actual);
+    }
+
+    private static boolean isPunctuation(String value) {
+        if (value == null || value.isEmpty()) return false;
+        int cp = value.codePointAt(0);
+        switch (Character.getType(cp)) {
+            case Character.CONNECTOR_PUNCTUATION:
+            case Character.DASH_PUNCTUATION:
+            case Character.START_PUNCTUATION:
+            case Character.END_PUNCTUATION:
+            case Character.INITIAL_QUOTE_PUNCTUATION:
+            case Character.FINAL_QUOTE_PUNCTUATION:
+            case Character.OTHER_PUNCTUATION:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static boolean isWhitespace(String value) {
+        if (value == null || value.isEmpty()) return true;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) return false;
+            offset += Character.charCount(cp);
+        }
+        return true;
+    }
+
+    static List<String> graphemes(String value) {
+        List<String> result = new ArrayList<>();
+        if (value == null) return result;
+        for (int offset = 0; offset < value.length();) {
+            int cp = value.codePointAt(offset);
+            int count = Character.charCount(cp);
+            result.add(value.substring(offset, offset + count));
+            offset += count;
+        }
+        return result;
+    }
+
+    private static String truncateGraphemes(String value, int count) {
+        if (count <= 0) return "";
+        int offset = 0;
+        for (int i = 0; i < count && offset < value.length(); i++) {
+            offset += Character.charCount(value.codePointAt(offset));
+        }
+        return value.substring(0, Math.min(offset, value.length()));
+    }
+
+    private static Object call(Object target, String method) {
+        return XposedHelpers.callMethod(target, method);
+    }
+
+    private static float floatField(Object target, String fieldName) {
+        Object value = XposedHelpers.getObjectField(target, fieldName);
+        return value instanceof Number ? ((Number) value).floatValue() : 0f;
+    }
+
+    private static int intField(Object target, String fieldName) {
+        Object value = XposedHelpers.getObjectField(target, fieldName);
+        return value instanceof Number ? ((Number) value).intValue() : 0;
+    }
+
+    private static boolean booleanField(Object target, String fieldName) {
+        Object value = XposedHelpers.getObjectField(target, fieldName);
+        return value instanceof Boolean && (Boolean) value;
+    }
+
+    private static float floatCall(Object target, String method) {
+        Object value = call(target, method);
+        return value instanceof Number ? ((Number) value).floatValue() : 0f;
+    }
+
+    private static int intCall(Object target, String method) {
+        Object value = call(target, method);
+        return value instanceof Number ? ((Number) value).intValue() : 0;
+    }
+
+    private static boolean booleanCall(Object target, String method) {
+        Object value = call(target, method);
+        return value instanceof Boolean && (Boolean) value;
+    }
+
+    private static String keyName(KeyEvent event) {
+        return event == null ? "null" : KeyEvent.keyCodeToString(event.getKeyCode()) + "/" + event.getAction();
+    }
+
+    private final class HiddenEditText extends EditText {
+        HiddenEditText(Context context) { super(context); }
+
+        @Override
+        public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+            InputConnection base = super.onCreateInputConnection(outAttrs);
+            return base == null ? null : new CopyInputConnection(base, true);
+        }
+
+        @Override
+        public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+            CopyModule.log("IME onKeyPreIme=" + KeyEvent.keyCodeToString(keyCode) + "/" + event.getAction());
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) hideKeyboard();
+                return true;
+            }
+            return super.onKeyPreIme(keyCode, event);
+        }
+    }
+
+    private final class CopyInputConnection extends InputConnectionWrapper {
+        CopyInputConnection(InputConnection target, boolean mutable) { super(target, mutable); }
+
+        @Override
+        public boolean sendKeyEvent(KeyEvent event) {
+            CopyModule.log("IME IC sendKeyEvent=" + keyName(event));
+            int key = event.getKeyCode();
+            if (key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) manualNextLine();
+                return true;
+            }
+            if (key == KeyEvent.KEYCODE_DEL) {
+                if (event.getAction() == KeyEvent.ACTION_UP) return true;
+                if (editor.getSelectionStart() == 0) {
+                    previousLine();
+                    return true;
+                }
+            }
+            return super.sendKeyEvent(event);
+        }
+
+        @Override
+        public boolean commitText(CharSequence text, int newCursorPosition) {
+            CopyModule.log("IME IC commitText length=" + (text == null ? -1 : text.length()));
+            if (text != null && text.toString().contains("\n")) {
+                manualNextLine();
+                return true;
+            }
+            return super.commitText(text, newCursorPosition);
+        }
+
+        @Override
+        public boolean deleteSurroundingText(int beforeLength, int afterLength) {
+            CopyModule.log("IME IC deleteSurroundingText=" + beforeLength + "/" + afterLength +
+                    ", selection=" + editor.getSelectionStart());
+            if (beforeLength > 0 && editor.getSelectionStart() == 0) {
+                previousLine();
+                return true;
+            }
+            return super.deleteSurroundingText(beforeLength, afterLength);
+        }
+
+        @Override
+        public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
+            CopyModule.log("IME IC deleteCodePoints=" + beforeLength + "/" + afterLength +
+                    ", selection=" + editor.getSelectionStart());
+            if (beforeLength > 0 && editor.getSelectionStart() == 0) {
+                previousLine();
+                return true;
+            }
+            return super.deleteSurroundingTextInCodePoints(beforeLength, afterLength);
+        }
+
+        @Override
+        public boolean performEditorAction(int editorAction) {
+            CopyModule.log("IME IC performEditorAction=" + editorAction);
+            manualNextLine();
+            return true;
+        }
+    }
+
+    private final class Glyph {
+        final Object style;
+        final String value;
+        final float left, right, top, bottom, baseline, glyphOffsetX;
+        final int chapterPosition;
+
+        Glyph(Object element) {
+            Object bounds = XposedHelpers.getObjectField(element, "a");
+            value = (String) XposedHelpers.getObjectField(element, "c");
+            style = XposedHelpers.getObjectField(element, "d");
+            left = floatField(bounds, "a");
+            right = floatField(bounds, "c");
+            top = floatField(bounds, "b");
+            bottom = floatField(bounds, "d");
+            baseline = floatField(element, "b");
+            glyphOffsetX = floatField(element, "p");
+            chapterPosition = intField(element, "i");
+        }
+
+        float width() { return right - left; }
+    }
+
+    private final class SourceLine {
+        final List<Glyph> glyphs;
+        final String text;
+        final String key;
+        final float top, bottom, baseline;
+        final int requiredStart, requiredEnd;
+        float advance;
+        String input = "";
+
+        SourceLine(List<Glyph> source) {
+            glyphs = new ArrayList<>(source);
+            float minTop = Float.MAX_VALUE, maxBottom = -Float.MAX_VALUE;
+            for (Glyph glyph : glyphs) {
+                minTop = Math.min(minTop, glyph.top);
+                maxBottom = Math.max(maxBottom, glyph.bottom);
+            }
+            top = minTop;
+            bottom = maxBottom;
+            baseline = glyphs.get(0).baseline;
+            StringBuilder textBuilder = new StringBuilder();
+            for (Glyph glyph : glyphs) textBuilder.append(glyph.value);
+            text = textBuilder.toString();
+            int start = 0;
+            int end = glyphs.size() - 1;
+            while (start <= end && isWhitespace(glyphs.get(start).value)) start++;
+            while (end >= start && isWhitespace(glyphs.get(end).value)) end--;
+            requiredStart = start;
+            requiredEnd = end;
+            int chapterIndex = 0;
+            try {
+                Object id = XposedHelpers.getObjectField(originalPage, "a");
+                chapterIndex = intField(id, "a");
+            } catch (Throwable ignored) {}
+            int chapterPos = requiredCount() > 0 ? glyphs.get(start).chapterPosition : glyphs.get(0).chapterPosition;
+            key = CopyStore.lineKey(chapterIndex, chapterPos, text);
+        }
+
+        int requiredCount() { return Math.max(0, requiredEnd - requiredStart + 1); }
+        List<Glyph> requiredGlyphs() { return glyphs.subList(requiredStart, requiredEnd + 1); }
+    }
+
+    private static final class PlacedLine {
+        SourceLine line;
+        float originalBaseline;
+        float inputBaseline;
+        float inputTop;
+        float inputBottom;
+    }
+
+    private static final class CopyPage {
+        final List<PlacedLine> lines = new ArrayList<>();
+    }
+}

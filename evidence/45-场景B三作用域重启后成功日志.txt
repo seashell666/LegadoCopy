@@ -1,0 +1,30 @@
+--------- beginning of main
+12-22 19:31:25.895  2452  2452 I LegadoCopy: system reader active=true
+12-22 19:31:34.713  2452  5885 I LegadoCopy: copy combination detected
+12-22 19:31:34.743  7084  7084 I LegadoCopy: source[0] baseline=302.502, advance=219.95245, text=第1670章 燕王（1+1/2）
+12-22 19:31:34.743  7084  7084 I LegadoCopy: source[1] baseline=522.45447, advance=328.2179, text=　　燕地。
+12-22 19:31:34.743  7084  7084 I LegadoCopy: source[2] baseline=850.67236, advance=221.01074, text=　　公羊解回到定
+12-22 19:31:34.743  7084  7084 I LegadoCopy: source[3] baseline=1071.6831, advance=221.01086, text=阳，却发现自家大
+12-22 19:31:34.744  7084  7084 I LegadoCopy: source[4] baseline=1292.694, advance=221.01086, text=真人早已离去，等
+12-22 19:31:34.744  7084  7084 I LegadoCopy: source[5] baseline=1513.7048, advance=221.01074, text=了三日，眼看着风
+12-22 19:31:34.744  7084  7084 I LegadoCopy: source[6] baseline=1734.7156, advance=221.01074, text=声都过去了，这才
+12-22 19:31:34.744  7084  7084 I LegadoCopy: source[7] baseline=1955.7263, advance=221.01099, text=看到公羊英驾着风
+12-22 19:31:34.744  7084  7084 I LegadoCopy: source[8] baseline=2176.7373, advance=153.15283, text=从南边回来，女子
+12-22 19:31:34.744  7084  7084 I LegadoCopy: copy layout: sourceLines=9, subPages=3
+12-22 19:31:34.744  7084  7084 I LegadoCopy: active line required=16, review=false, text=第1670章 燕王（1+1/2）
+12-22 19:31:34.745  7084  7084 I LegadoCopy: copy mode entered
+12-22 19:31:34.823  2452  5885 I LegadoCopy: copy combination released
+12-22 19:31:34.827  7084  7084 I LegadoCopy: IME onKeyPreIme=KEYCODE_VOLUME_DOWN/1
+12-22 19:31:34.828  7084  7084 I LegadoCopy: IME view key=KEYCODE_VOLUME_DOWN, action=1
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[0] baseline=302.502, advance=219.95245, text=第1670章 燕王（1+1/2）
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[1] baseline=522.45447, advance=328.2179, text=　　燕地。
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[2] baseline=850.67236, advance=221.01074, text=　　公羊解回到定
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[3] baseline=1071.6831, advance=221.01086, text=阳，却发现自家大
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[4] baseline=1292.694, advance=221.01086, text=真人早已离去，等
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[5] baseline=1513.7048, advance=221.01074, text=了三日，眼看着风
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[6] baseline=1734.7156, advance=221.01074, text=声都过去了，这才
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[7] baseline=1955.7263, advance=221.01099, text=看到公羊英驾着风
+12-22 19:31:34.950  7084  7084 I LegadoCopy: source[8] baseline=2176.7373, advance=153.15283, text=从南边回来，女子
+12-22 19:31:34.950  7084  7084 I LegadoCopy: copy layout: sourceLines=9, subPages=5
+12-22 19:31:34.950  7084  7084 I LegadoCopy: active line required=16, review=false, text=第1670章 燕王（1+1/2）
+12-22 19:31:34.950  7084  7084 I LegadoCopy: keyboard height=984, subPages=5

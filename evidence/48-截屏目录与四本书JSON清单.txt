@@ -1,0 +1,29 @@
+[场景A组合键后 /sdcard/DCIM/Screenshots 头部（19:21 新增了 legadovox 系统截图）]
+total 28244
+-rwxrwx--- 1 u0_a218 media_rw  402652 2026-12-22 19:21 Screenshot_2026-12-22-19-21-33-430_io.github.autsunset.legadovox.jpg
+-rwxrwx--- 1 u0_a218 media_rw 1018549 2026-12-22 16:04 Screenshot_2026-12-22-16-04-30-487_com.miui.home.jpg
+-rwxrwx--- 1 u0_a218 media_rw 1012603 2026-12-22 15:55 Screenshot_2026-12-22-15-55-48-523_com.miui.home.jpg
+
+[场景B（正确三作用域）组合键后目录头部：最新仍为 19:21 那张，无新增截图]
+total 28244
+-rwxrwx--- 1 u0_a218 media_rw  402652 2026-12-22 19:21 Screenshot_2026-12-22-19-21-33-430_io.github.autsunset.legadovox.jpg
+-rwxrwx--- 1 u0_a218 media_rw 1018549 2026-12-22 16:04 Screenshot_2026-12-22-16-04-30-487_com.miui.home.jpg
+
+[四本书各自独立的 JSON：/data/data/io.github.autsunset.legadovox/files/legado_copy/]
+total 16
+-rw------- 1 u0_a674 u0_a674 349 2026-12-22 19:26 3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+-rw------- 1 u0_a674 u0_a674  58 2026-12-22 19:16 5863da418747ce4c5a593b0d5fa2ba5f340fdf65d32c9dac63739ef44ef5ec7f.json
+-rw------- 1 u0_a674 u0_a674  96 2026-12-22 14:16 b43756bba1af5c463148669a45fe857bb6f96f5b5e0cb22cea529c6b3994c402.json
+-rw------- 1 u0_a674 u0_a674  58 2026-12-22 19:16 cf0409a2de3e00f14f204e52998a75e7c6e6ecf264e23f38738536de79280f40.json
+(对应书架 4 本：玄鉴仙族 / 格差社会_合并_清洗版 / 富爸爸... / 没钱修什么仙？，四个不同文件、互不覆盖)
+
+[最终作用域 CLI JSON /data/adb/modules/zygisk_vector/cli scope --json ls com.seashell.legadocopy]
+{
+  "data": [
+    {"APP_PACKAGE": "android", "USER_ID": 0},
+    {"APP_PACKAGE": "io.github.autsunset.legadovox", "USER_ID": 0},
+    {"APP_PACKAGE": "system", "USER_ID": 0}
+  ],
+  "isFdAttached": false,
+  "success": true
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="Legado抄书"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="在 Legado Vox 阅读页用电源键+音量减切换逐字抄书模式" />
+        <meta-data android:name="xposedminversion" android:value="82" />
+    </application>
+</manifest>

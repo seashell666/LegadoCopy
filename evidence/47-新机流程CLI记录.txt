@@ -1,0 +1,42 @@
+新机流程（同机模拟全新安装）：
+
+1) 卸载模块（su 0 -c 'pm uninstall com.seashell.legadocopy'）：
+   Success
+   pm list packages | grep seashell.legadocopy -> 无输出
+   cli modules ls | grep -i legadocopy -> 无输出
+
+2) 重新安装 release APK（必须先核对 sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b）：
+   pm install -r /data/local/tmp/legado-copy.apk
+   Success
+   安装后设备上 base.apk 的 sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b
+   （注意：测试中发现 /data/local/tmp 里曾有一个旧的不同 APK，sha256=eae166f8...；推送前务必核对 hash，避免装错。）
+
+3) 新装后 Vector 默认状态：
+   cli modules ls | grep -i legadocopy
+     com.seashell.legadocopy  10709  disabled
+   cli scope --json ls com.seashell.legadocopy
+     {"data": [], ...}   （作用域为空）
+   Vector 管理器界面搜索 "Legado" 显示 “1 个模块中有 0 个已启用”，模块详情右上角开关为关闭（见 32/33）。
+   在模块详情中打开右上角开关后：
+     com.seashell.legadocopy  10709  enabled
+     （此时作用域仍为空，见 34）
+
+4) 作用域页搜索 "legado" -> 勾选“阅读 Vox” -> 隐藏键盘 -> 点底部“应用”：
+   提示“作用域已应用。”
+   cli scope --json ls com.seashell.legadocopy
+     {"data":[{"APP_PACKAGE":"io.github.autsunset.legadovox","USER_ID":0}], ...}
+
+5) 重启（此时只有阅读 Vox 在作用域）：
+   结果见 46-场景A仅选APP失败记录.txt（组合键变系统截屏）。
+
+6) 重新打开模块作用域页：
+   - 默认“筛选”里“系统应用”是关闭的，列表里看不到 Android 系统/System Framework（见 36）
+   - 点筛选 -> 打开“系统应用” -> 隐藏键盘/关闭面板；搜索 "android" 可看到 Android 系统（见 44）
+   - 勾选 Android 系统、System Framework（此时页面底部显示“将新增 2 项，移除 0 项”并带“应用”按钮，见 37）
+   - 点“应用” -> 提示“作用域已应用。”，随后弹出“系统框架尚未应用此更改”对话框，提示系统框架只在启动时加载一次，需要“软重启”（见 38）
+   - 重启后 CLI：
+     cli scope --json ls com.seashell.legadocopy -> android / io.github.autsunset.legadovox / system 三项（见 48 与 43）
+
+7) 重启后启动 Legado，打开书籍进入阅读页 -> 按电源键+音量减：
+   logcat 见 45：reader hooks installed -> reader attached -> system reader active=true -> copy combination detected -> copy layout ... -> copy mode entered -> 无新增系统截图 -> 再按一次 copy mode exited。
+   抄写进度（lastLineKey）在 卸载/重装/重启 后仍恢复。
