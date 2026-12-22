@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Recommended scope shown by Vector / LSPosed: reader + system processes
+         (system-side chord interception lives in android / system_server). -->
+    <string-array name="xposedscope">
+        <item>io.github.autsunset.legadovox</item>
+        <item>android</item>
+        <item>system</item>
+    </string-array>
+</resources>

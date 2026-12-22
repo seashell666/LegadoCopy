@@ -1,0 +1,86 @@
+第二轮真机验证（2026-12-22 20:05–20:29）关键输出与像素测量
+
+设备：f2cf833f（Xiaomi M2011K2C，Android 13 / MIUI V140，Vector v2.2 3080，API 102）
+APK：0.1.1 / versionCode 2，sha256 cb2a9c9195e9958510ff8ae44065cab27ae4a93ab5893564571d38e13d717321
+
+[1] 全新安装（卸载后重装）：
+  安装前：cli modules ls | grep legadocopy -> 无输出；scope -> {"data": []}
+  pm install -> Success
+  cli modules ls | grep legadocopy -> com.seashell.legadocopy 10430 disabled
+  cli scope --json ls com.seashell.legadocopy -> {"data": [], "success": true}
+
+[2] Vector 管理器 UI（新装）：
+  模块列表“未运行 7”分组出现 Legado抄书 0.1.1（证据 49）
+  详情页开关打开 -> cli modules ls -> com.seashell.legadocopy 10430 enabled
+  作用域列表：Android 系统(android) / System Framework(system_server) / 阅读 Vox(io.github.autsunset.legadovox)
+    三项均带“此模块请求的应用”标记（证据 50）
+  搜索栏右侧“选择”菜单项：使用模块建议的范围（证据 51）
+  点“使用模块建议的范围”后自动勾选三项（证据 52）
+  点“应用” -> toast“作用域已应用。” + 弹窗“系统框架尚未应用此更改（稍后 / 软重启）”（证据 53）
+  重启后 CLI scope：
+    {"data":[
+      {"APP_PACKAGE":"android","USER_ID":0},
+      {"APP_PACKAGE":"io.github.autsunset.legadovox","USER_ID":0},
+      {"APP_PACKAGE":"system","USER_ID":0}
+    ],"success":true}
+
+[3] 重启后启动 Legado（第一本书 玄鉴仙族）并按组合键 input keycombination -t 100 26 25：
+  12-22 20:16:13.091  3778  3778 I LegadoCopy: reader hooks installed for obfuscated 1.2.0
+  12-22 20:16:27.602  3778  3778 I LegadoCopy: reader attached, pageWindow=true
+  12-22 20:16:27.628  1867  1867 I LegadoCopy: system reader active=true
+  12-22 20:16:43.389  3778  3778 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+  12-22 20:16:43.397  3778  3778 I LegadoCopy: copy mode entered
+  12-22 20:16:43.418  3778  3778 I LegadoCopy: sampled reader background=0xffffc3c2
+  12-22 20:16:43.419  3778  3778 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7
+  组合键前后 /sdcard/DCIM/Screenshots 最新项均为 19:49 的旧文件，无新增截图。
+
+[4] 背景色与文字颜色像素测量（PIL 读取原始 1440x3200 截图）：
+  正常阅读页 fresh-reader.png：
+    背景 = (255,195,194) = #FFC3C2
+    原文最暗像素 = (77,59,59) = #4D3B3B
+  抄书模式 fresh-copy.png（修复后）：
+    背景 = (255,195,194) = #FFC3C2（与正常阅读一致，旧版错误值为 #FF8888）
+    原文最暗像素 = (113,86,86) = #715656
+    校验：0.8*(77,59,59)+0.2*(255,195,194) ≈ (112.6,86.2,86.0) -> (113,86,86)，原文 alpha 0.8 生效
+  抄书模式 t3-punct.png（“气！”叶承福双手”行，第一格输入逗号错字、第二格输入逗号容错）：
+    错误逗号呈红色（绘制色 #E60012）
+    容错逗号（非红）最暗像素 = (77,59,59) = #4D3B3B（保持原阅读器颜色与不透明度）
+
+[5] 对齐像素测量：
+  t3-commit3.png（“撑着锄头，恭恭敬”，输入 3 个红字“凑合能”）：
+    原文墨迹列 = [80,213] [243,376] [405,536]
+    输入红字墨迹列 = [82,214] [244,377] [410,541]
+  v3-autoallcorrect.png（“说话！”，输入“说话，，”正确行）：
+    原文墨迹列 = [79,214] [234,370] [411,427] [547,584]
+    输入字墨迹列 = [79,214] [234,370] [409,427] [564,582]
+    两个汉字逐像素同列；标点差异来自字形自身宽度。
+
+[6] 删除与换行行为：
+  a) 组合态（候选栏 c'he'ng）点退格一次：
+     修复后候选栏变为 chen（只删组合字母），画布/当前行不变；修复前会触发 previousLine 跳到上一行甚至翻原书页。
+     证据 56（c'he'ng）/ 57（chen，同页同一行）
+  b) 光标在首页第一行空行时点退格：
+     日志：
+     12-22 20:24:56.196 12646 12646 I LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+     12-22 20:24:56.197 12646 12646 I LegadoCopy: already at first copy line
+     页面/当前行未变化（证据 58）
+  c) 普通行满格（5 个逗号填入“敬地回答。”）：
+     第 5 次 commitText 后：
+     12-22 20:25:07.502 12646 12646 I LegadoCopy: active line required=6, review=false, text=　　“你小子忒会
+     自动前进到下一行（证据 59）
+  d) 未满格点“继续”：
+     12-22 20:25:20.152 12646 12646 I LegadoCopy: manual next line
+     12-22 20:25:20.152 12646 12646 I LegadoCopy: active line required=4, review=false, text=说话！”
+     证据 60
+  e) 触控选中旧行（review=true）并填满但含错字：
+     12-22 20:25:58.466 12646 12646 I LegadoCopy: active line required=5, review=true, text=敬地回答。
+     4 个逗号填入“说话！”后 logcat 无 active line 切换（不自动跳走，证据 61）
+  f) 回退旧行（review=true）清空后输入正确“说话”+ 容错逗号：
+     12-22 20:27:12/13 commitText x4 后：
+     12-22 20:28:08.470 12646 12646 I LegadoCopy: active line required=6, review=false, text=　　老爷子晓得他
+     改对后自动前进（证据 62/63）
+
+[7] 退出抄书：
+  input keycombination -t 100 26 25 ->
+  12-22 20:28:21.170 12646 12646 I LegadoCopy: copy mode exited
+  /sdcard/DCIM/Screenshots 最新仍为 19:49 旧文件，无新增截图；界面恢复普通阅读页（证据 65）。

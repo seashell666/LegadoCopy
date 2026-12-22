@@ -62,6 +62,7 @@ final class CopyOverlay extends FrameLayout {
     private boolean reviewMode;
     private boolean suppressText;
     private boolean advancePosted;
+    private boolean imeComposing;
     private boolean closed;
     private float downX, downY;
     private int pendingPageRequest = 0;
@@ -116,10 +117,11 @@ final class CopyOverlay extends FrameLayout {
                 return true;
             }
             if (keyCode == KeyEvent.KEYCODE_DEL) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN && editor.getSelectionStart() == 0) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && canDeleteToPreviousLine()) {
                     previousLine();
+                    return true;
                 }
-                return event.getAction() == KeyEvent.ACTION_UP || editor.getSelectionStart() == 0;
+                return false;
             }
             return false;
         });
@@ -139,6 +141,7 @@ final class CopyOverlay extends FrameLayout {
             return insets;
         });
         setPageWindow(pageWindow, 0, true, null);
+        startBackgroundSample();
     }
 
     @Override
@@ -156,7 +159,66 @@ final class CopyOverlay extends FrameLayout {
 
     void setReaderBackground(Object value) {
         background = value;
+        sampledBackground = null;
+        sampledSourceColor = 0;
+        startBackgroundSample();
         canvasView.invalidate();
+    }
+
+    private void startBackgroundSample() {
+        if (backgroundSampling || Build.VERSION.SDK_INT < 26 || background == null) return;
+        try {
+            Object field = XposedHelpers.getObjectField(background, "a");
+            if (!(field instanceof ColorDrawable)) return;
+            int color = ((ColorDrawable) field).getColor();
+            if (Color.alpha(color) == 255) {
+                sampledBackground = color;
+                sampledSourceColor = color;
+                return;
+            }
+            if (sampledSourceColor == color && sampledBackground != null) return;
+            sampledSourceColor = color;
+            final int sourceColor = color;
+            int width = getWidth() > 0 ? getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
+            int height = getHeight() > 0 ? getHeight() : activity.getResources().getDisplayMetrics().heightPixels;
+            int left = Math.max(0, width - 8);
+            int top = Math.max(0, height / 2 - 4);
+            final android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(8, 8,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            backgroundSampling = true;
+            canvasView.invalidate();
+            android.view.PixelCopy.request(activity.getWindow(), new android.graphics.Rect(left, top, left + 8, top + 8),
+                    bitmap, new android.view.PixelCopy.OnPixelCopyFinishedListener() {
+                        @Override
+                        public void onPixelCopyFinished(int copyResult) {
+                            Integer result = null;
+                            try {
+                                if (copyResult == android.view.PixelCopy.SUCCESS) {
+                                    int[] pixels = new int[64];
+                                    bitmap.getPixels(pixels, 0, 8, 0, 0, 8, 8);
+                                    int pixel = pixels[32];
+                                    if (Color.alpha(pixel) == 255 && (pixel & 0x00FFFFFF) != (sourceColor & 0x00FFFFFF)) {
+                                        result = 0xFF000000 | (pixel & 0x00FFFFFF);
+                                    }
+                                }
+                            } finally {
+                                bitmap.recycle();
+                            }
+                            final Integer sampled = result;
+                            MAIN.post(() -> {
+                                backgroundSampling = false;
+                                if (!closed && sampled != null && background != null) {
+                                    sampledBackground = sampled;
+                                    CopyModule.log("sampled reader background=0x" + Integer.toHexString(sampled));
+                                    canvasView.invalidate();
+                                }
+                            });
+                        }
+                    }, MAIN);
+        } catch (Throwable t) {
+            backgroundSampling = false;
+            CopyModule.error("background sample failed", t);
+        }
     }
 
     void onExternalWindow(Object newWindow) {
@@ -401,16 +463,37 @@ final class CopyOverlay extends FrameLayout {
         }
     }
 
+    private boolean isComposing() {
+        if (imeComposing) return true;
+        Editable text = editor.getText();
+        if (text == null) return false;
+        int start = BaseInputConnection.getComposingSpanStart(text);
+        int end = BaseInputConnection.getComposingSpanEnd(text);
+        return start >= 0 && end >= 0 && start != end;
+    }
+
+    private boolean canDeleteToPreviousLine() {
+        Editable text = editor.getText();
+        return !isComposing() && (text == null || text.length() == 0) && editor.getSelectionStart() == 0;
+    }
+
     private void previousLine() {
         List<PlacedLine> lines = currentPlacedLines();
-        if (lines.isEmpty()) { previousCopyPage(); return; }
+        if (lines.isEmpty()) {
+            if (copyPageIndex > 0) previousCopyPage();
+            return;
+        }
         int index = indexOfActive(lines);
         if (index > 0) {
             SourceLine previous = lines.get(index - 1).line;
             setActiveLine(previous, true);
             showKeyboard();
-        } else {
+        } else if (copyPageIndex > 0) {
             previousCopyPage();
+        } else {
+            // Backspace on the very first line must not silently flip the book
+            // backwards; page navigation stays on the dedicated page keys/swipes.
+            CopyModule.log("already at first copy line");
         }
     }
 
@@ -474,7 +557,8 @@ final class CopyOverlay extends FrameLayout {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_DEL) {
-            if (editor.getSelectionStart() == 0) previousLine();
+            if (!canDeleteToPreviousLine()) return false;
+            previousLine();
             return true;
         }
         if (!isPageKey(keyCode)) return false;
@@ -566,6 +650,7 @@ final class CopyOverlay extends FrameLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            if (backgroundSampling) return;
             drawReaderBackground(canvas);
             if (originalPage == null) return;
             float pageWidth = floatField(originalPage, "d");
@@ -579,6 +664,11 @@ final class CopyOverlay extends FrameLayout {
         }
     }
 
+    private boolean backgroundLogged;
+    private Integer sampledBackground;
+    private int sampledSourceColor;
+    private boolean backgroundSampling;
+
     private void drawReaderBackground(Canvas canvas) {
         Drawable drawable = null;
         int meanColor = 0;
@@ -587,6 +677,15 @@ final class CopyOverlay extends FrameLayout {
                 drawable = (Drawable) XposedHelpers.getObjectField(background, "a");
                 meanColor = intField(background, "b");
             } catch (Throwable ignored) {}
+        }
+        if (!backgroundLogged && background != null) {
+            backgroundLogged = true;
+            int drawableColor = drawable instanceof ColorDrawable
+                    ? ((ColorDrawable) drawable).getColor() : 0;
+            CopyModule.log("reader background: mean=0x" + Integer.toHexString(meanColor)
+                    + ", drawable=" + (drawable == null ? "null" : drawable.getClass().getName())
+                    + ", drawableColor=0x" + Integer.toHexString(drawableColor)
+                    + ", base=0x" + Integer.toHexString(windowBaseColor()));
         }
         if (meanColor == 0) meanColor = 0xFFF7F3EE;
         canvas.save();
@@ -599,14 +698,55 @@ final class CopyOverlay extends FrameLayout {
             float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
             canvas.clipRect(0, Math.max(0f, bodyTop * scaleY - 2f), getWidth(), getHeight());
         }
-        canvas.drawColor(0xFF000000 | (meanColor & 0x00FFFFFF));
-        if (drawable != null) {
-            Drawable.ConstantState state = drawable.getConstantState();
-            if (state != null) drawable = state.newDrawable(activity.getResources());
-            drawable.setBounds(0, 0, getWidth(), getHeight());
-            drawable.draw(canvas);
+        if (drawable instanceof ColorDrawable) {
+            if (sampledBackground != null) {
+                canvas.drawColor(sampledBackground);
+            } else {
+                // Fallback when PixelCopy is unavailable: the reader stores page colors with
+                // alpha and composites them over the window base.
+                canvas.drawColor(compositeOverBase(((ColorDrawable) drawable).getColor(), windowBaseColor()));
+            }
+        } else {
+            canvas.drawColor(0xFF000000 | (meanColor & 0x00FFFFFF));
+            if (drawable != null) {
+                Drawable.ConstantState state = drawable.getConstantState();
+                if (state != null) drawable = state.newDrawable(activity.getResources());
+                drawable.setBounds(0, 0, getWidth(), getHeight());
+                drawable.draw(canvas);
+            }
         }
         canvas.restore();
+    }
+
+    private int windowBaseColor() {
+        int base = 0xFFFFFFFF;
+        try {
+            android.util.TypedValue value = new android.util.TypedValue();
+            if (activity.getTheme().resolveAttribute(android.R.attr.windowBackground, value, true)
+                    && value.type >= android.util.TypedValue.TYPE_FIRST_COLOR_INT
+                    && value.type <= android.util.TypedValue.TYPE_LAST_COLOR_INT) {
+                if (Color.alpha(value.data) == 255) base = value.data;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Drawable windowBackground = activity.getWindow().getDecorView().getBackground();
+            if (windowBackground instanceof ColorDrawable) {
+                int color = ((ColorDrawable) windowBackground).getColor();
+                if (Color.alpha(color) == 255) base = color;
+            }
+        } catch (Throwable ignored) {}
+        return base;
+    }
+
+    private static int compositeOverBase(int color, int base) {
+        int alpha = Color.alpha(color);
+        if (alpha == 255) return color;
+        if (alpha == 0) return base;
+        float a = alpha / 255f;
+        int r = Math.round(Color.red(color) * a + Color.red(base) * (1f - a));
+        int g = Math.round(Color.green(color) * a + Color.green(base) * (1f - a));
+        int b = Math.round(Color.blue(color) * a + Color.blue(base) * (1f - a));
+        return Color.rgb(r, g, b);
     }
 
     private void drawLinePair(Canvas canvas, PlacedLine placed) {
@@ -623,8 +763,10 @@ final class CopyOverlay extends FrameLayout {
             String typed = input.get(i);
             boolean wrong = isWrong(glyph.value, typed);
             Paint paint = paintFor(glyph.style, wrong, false);
-            float width = paint.measureText(typed);
-            float x = glyph.left + Math.max(0f, (glyph.width() - width) / 2f);
+            /* Draw at the exact origin the reader uses for the original glyph so that a
+               correctly typed character lands on the same column; centering by ink width
+               shifted glyphs a few px and made narrow punctuation slots look off. */
+            float x = glyph.left + glyph.glyphOffsetX;
             canvas.drawText(typed, x, placed.inputBaseline + (glyph.baseline - line.baseline), paint);
         }
         if (line == activeLine && editor.hasFocus()) drawCursor(canvas, placed, slots);
@@ -838,17 +980,36 @@ final class CopyOverlay extends FrameLayout {
                 return true;
             }
             if (key == KeyEvent.KEYCODE_DEL) {
-                if (event.getAction() == KeyEvent.ACTION_UP) return true;
-                if (editor.getSelectionStart() == 0) {
-                    previousLine();
+                if (canDeleteToPreviousLine()) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) previousLine();
                     return true;
                 }
+                return super.sendKeyEvent(event);
             }
             return super.sendKeyEvent(event);
         }
 
         @Override
+        public boolean setComposingText(CharSequence text, int newCursorPosition) {
+            imeComposing = text != null && text.length() > 0;
+            return super.setComposingText(text, newCursorPosition);
+        }
+
+        @Override
+        public boolean setComposingRegion(int start, int end) {
+            imeComposing = end > start;
+            return super.setComposingRegion(start, end);
+        }
+
+        @Override
+        public boolean finishComposingText() {
+            imeComposing = false;
+            return super.finishComposingText();
+        }
+
+        @Override
         public boolean commitText(CharSequence text, int newCursorPosition) {
+            imeComposing = false;
             CopyModule.log("IME IC commitText length=" + (text == null ? -1 : text.length()));
             if (text != null && text.toString().contains("\n")) {
                 manualNextLine();
@@ -860,8 +1021,8 @@ final class CopyOverlay extends FrameLayout {
         @Override
         public boolean deleteSurroundingText(int beforeLength, int afterLength) {
             CopyModule.log("IME IC deleteSurroundingText=" + beforeLength + "/" + afterLength +
-                    ", selection=" + editor.getSelectionStart());
-            if (beforeLength > 0 && editor.getSelectionStart() == 0) {
+                    ", selection=" + editor.getSelectionStart() + ", composing=" + isComposing());
+            if (beforeLength > 0 && canDeleteToPreviousLine()) {
                 previousLine();
                 return true;
             }
@@ -871,8 +1032,8 @@ final class CopyOverlay extends FrameLayout {
         @Override
         public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
             CopyModule.log("IME IC deleteCodePoints=" + beforeLength + "/" + afterLength +
-                    ", selection=" + editor.getSelectionStart());
-            if (beforeLength > 0 && editor.getSelectionStart() == 0) {
+                    ", selection=" + editor.getSelectionStart() + ", composing=" + isComposing());
+            if (beforeLength > 0 && canDeleteToPreviousLine()) {
                 previousLine();
                 return true;
             }

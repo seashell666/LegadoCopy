@@ -17,10 +17,12 @@ C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff
 | `README-交接.md` | 文档 | **主文档**。需求口径 12 条、三层架构、构建命令、安装与 Vector 作用域、32 项已验证清单、未完成项、15 条踩坑、新机迁移流程、下一轮建议 |
 | `验证报告-接管轮-20261222.md` | 文档 | **2026-12-22 晚接管轮验证报告**：Vector 可见性、作用域 UI、仅选阅读 APP 失效、三作用域+重启成功、新机全新安装模拟、未完成项 |
 | `MAPPING.md` | 文档 | **真机 1.2.0 混淆映射表**。类/字段/方法 Hook 点 + 与源码模型的对应关系。改 Hook 前必读 |
-| `Legado抄书-0.1.0-release.apk` | 产物 | 手机上正在运行的干净版（30795 字节，sha256 `e7d736ba…`），调试入口已移除 |
+| `Legado抄书-0.1.0-release.apk` | 产物 | 旧版（有背景变深/对齐/退格 bug，勿再安装）（30795 字节，sha256 `e7d736ba…`） |
+| `LegadoCopy-0.1.1-release.apk` | 产物 | **当前版**（33563 字节，sha256 `cb2a9c91…`），含推荐作用域、背景/对齐/退格修复 |
+| `验证报告-第二轮-20261222.md` | 文档 | **第二轮修复与真机复测**：推荐作用域、背景色、对齐、透明度、输入后退格/自动前进/回退修改，证据 49–66 |
 | `ref-KeyCombinationManager.java` | 参考源码 | 手机 `services.jar` 里的系统组合键管理器反编译，系统侧 Hook 依据 |
 | `module-src\` | 源码 | 模块完整工程副本（`src\`、`app-build.gradle`、`root-build.gradle`、`settings.gradle`、`gradle.properties`、`libs\xposed-api-stub.jar`、`xposed-stub-src\`） |
-| `evidence\` | 截图 | 01–27：上一轮关键证据；28–48：接管轮新增（Vector UI 流程、场景 A/B、日志与清单），对应 README 第 7 节与验证报告 |
+| `evidence\` | 截图 | 01–27：上一轮关键证据；28–48：接管轮新增（Vector UI 流程、场景 A/B、日志与清单）；49–66：第二轮（推荐作用域、背景 `#FFC3C2`、透明度/对齐像素测量、退格修复、输入行为），对应 README 第 13 节与第二轮报告 |
 | `raw-screenshots\` | 截图 | 110 个原始素材（png/xml/json），开发全过程未筛选，找细节证据用这里 |
 | `assets\` | 目录联接 | 指向项目其他真实目录（见下表），不占额外空间，路径可直接使用 |
 
@@ -55,6 +57,7 @@ C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff
 - 核心难点：真机 APK 被 R8 混淆，**必须**用 `probe\actual-raw` 的原始混淆名，反编译器自动别名运行时无效。
 - 已生效状态：手机上当前版本可用，原有 22 项 + 接管轮新验证（证据 28–48）。
 - **作用域结论（实测）**：只勾「阅读 Vox」无效（组合键仍是 MIUI 截屏）；必须同时勾 `io.github.autsunset.legadovox` + `android`（Android 系统）+ `system`（System Framework）→ 应用 → 软重启/重启。管理器作用域页需先在“筛选”里打开「系统应用」才看得到后两项；全新安装模块默认停用，要先开模块开关。
+- **v0.1.1 推荐作用域（实测）**：模块已声明 `xposedscope`（arrays.xml 三项）；全新安装 → 开模块开关 → 点搜索栏右侧「选择」→ 「使用模块建议的范围」→ 自动勾选三项带“此模块请求的应用”→ 应用 → 软重启，即可用（证据 49–53）。
 - 最大风险点：混淆映射强绑定 1.2.0(10023)；系统侧依赖 MIUI 的 `PhoneWindowManager`/`KeyCombinationManager` 方法，换 ROM/新机需重核（同机全新安装模拟已通过）。
 
 ## 五、给接手方的硬约束（别违背）

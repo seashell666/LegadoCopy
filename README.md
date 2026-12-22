@@ -1,20 +1,7 @@
 # Legado 抄书 · 项目交接说明
 
-最后更新：2026-12-22 19:40（接管轮补测）
-当前状态：**核心链路 + Vector 管理器真实 UI 流程（全新安装模拟、仅选阅读 APP 失效、三作用域+重启生效）已在真机实测**；仍未在另一台新手机 / 非 MIUI ROM / 新版本 Legado 上实测。详见 `docs/验证报告-接管轮-20261222.md` 与 `evidence/` 编号 28–48。
-
-## 仓库结构
-
-| 路径 | 内容 |
-|---|---|
-| `module/` | Gradle 模块工程（源码 `app/src/main/java/com/seashell/legadocopy/`、`AndroidManifest.xml`、`xposed-stub/`） |
-| `docs/MAPPING.md` | 真机 Legado Vox 1.2.0 (10023) 混淆映射与 Hook 点（改 Hook 前必读） |
-| `docs/验证报告-接管轮-20261222.md` | 接管轮真机验证报告（Vector 管理器 UI 流程、仅选 APP 失效、三作用域+重启） |
-| `docs/INDEX.md` | 交接包索引 |
-| `evidence/` | 01–48 号真机截图 / 日志 / CLI 记录 |
-| Releases | `v0.1.0`：`Legado抄书-0.1.0-release.apk`（sha256 `e7d736ba…`）与完整交接包 zip |
-
-> 下文中的 `copy-mode\handoff\`、`module\` 等路径为开发机原始布局；在本仓库中对应 `docs/` 与 `module/`。
+最后更新：2026-12-22 20:30（第二轮修复与真机复测）
+当前状态：**v0.1.1 已修复并真机复测**：Vector 推荐作用域（`xposedscope` 三项，新装可从菜单「使用模块建议的范围」一键套用）、抄书模式背景变深 bug（`#FF8888`→`#FFC3C2` 与阅读页一致）、输入字对齐（与原文同原点）、拼音组合态退格跳行/翻页 bug、首页第一行空行退格误翻原书页 bug；透明度（原文 80%/输入字原色）与自动前进/回退修改/手动换行/退出均已实测（证据 49–66，报告 `验证报告-第二轮-20261222.md`）。详见 `验证报告-第二轮-20261222.md`。
 
 ---
 
@@ -144,8 +131,10 @@ $env:ANDROID_SDK_ROOT='C:\windows软件编译\android-sdk'
 ### 6.1 安装（MIUI 上普通 `adb install` 会被取消，必须走 Root）
 ```powershell
 $adb='F:\D\10-工具\platform-tools\adb.exe'
-$apk='C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff\Legado抄书-0.1.0-release.apk'
-# release sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b
+# Legado抄书 v0.1.1（0.1.0 为旧问题版；0.1.1 修复背景/对齐/推荐作用域/删除键）
+$apk='C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff\LegadoCopy-0.1.1-release.apk'
+# release sha256 = cb2a9c9195e9958510ff8ae44065cab27ae4a93ab5893564571d38e13d717321
+# 旧 0.1.0 sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b（勿再安装）
 # Git Bash 下 push 远程路径要防路径转换：MSYS_NO_PATHCONV=1
 MSYS_NO_PATHCONV=1 & $adb -s 32ae2fcf push $apk /data/local/tmp/legado-copy.apk
 & $adb -s 32ae2fcf shell su 0 -c "sha256sum /data/local/tmp/legado-copy.apk; pm install -r /data/local/tmp/legado-copy.apk"
@@ -313,3 +302,29 @@ su 0 -c "/data/adb/modules/zygisk_vector/cli scope --json ls com.seashell.legado
 一句话：**Vector 能看到模块（新装默认停用，需开开关）；作用域页能搜到并勾选「阅读 Vox」；只选阅读 APP 应用后无效（仍是系统截屏）；正确做法是「阅读 Vox + Android 系统 + System Framework」三项 → 应用 → 软重启/重启；这样在重启后实测有效期，且卸载重装模拟新机流程同样成立。**
 
 仍未实测：另一台新手机 / 非 MIUI ROM、新版本 Legado、断网/章节加载失败页（书籍全缓存造不出失败）、5 本以上多书。
+
+---
+
+## 13. 第二轮修复与复测摘要（2026-12-22 20:00–20:30，v0.1.1）
+
+完整记录见同目录 **`验证报告-第二轮-20261222.md`**，证据 `evidence\49`–`66`。
+
+### 13.1 修了什么
+1. **Vector 推荐作用域**：`AndroidManifest.xml` 增 `xposedscope` 元数据，新增 `res/values/arrays.xml`（`io.github.autsunset.legadovox`、`android`、`system`）。全新安装后在模块详情页搜索栏右侧「选择」菜单出现 **「使用模块建议的范围」**，点一下自动勾选三项（带「此模块请求的应用」标记）→ 应用 → 软重启即可，不用再手动开「系统应用」筛选逐个找。实测 `scope --json ls` 得三项（证据 49–53）。
+2. **抄书背景变深**：旧代码把 `0x27FF8888` 的 alpha 丢掉、直接画 `#FF8888`；改为 `PixelCopy` 采真实窗口像素（失败回退 `compositeOverBase(base)`），实测背景 `#FFC3C2` 与正常阅读一致（证据 54/55）。
+3. **输入字对齐**：输入字改用原文同一原点 `glyph.left + glyph.glyphOffsetX`，不再按墨迹宽度居中；像素列实测与原文字列对齐（证据 63）。
+4. **拼音组合态退格 bug**：旧逻辑 `selectionStart==0` 就 `previousLine()`，导致拼音输入中按退格跳行/翻页；现跟踪 `setComposingText/Region/finishComposingText/commitText`，组合态退格只删拼音，文本为空且非组合态才回退上一行（证据 56/57）。
+5. **首页第一行退格误翻原书页 bug**：首页第一行空行退格现只记日志 `already at first copy line`，不再 `turnOriginal(false)` 翻回原书上一页；翻页仍走音量键/滑动（证据 58）。
+6. **版本**：`versionName 0.1.1` / `versionCode 2`，APK 33563 字节，sha256 `cb2a9c91…`。
+
+### 13.2 透明度 / 输入行为复测结论
+- **原文透明度 80% 生效**：正常阅读原文 `#4D3B3B` → 抄书模式原文 `#715656`（=0.8×原文 + 0.2×背景 `#FFC3C2`）。
+- **新输入字**：非错字（正确/容错标点）像素 `#4D3B3B`，保持原阅读器颜色与不透明度；错字 `#E60012` 中国红。
+- **输入后行为**：满格（含错）自动前进 ✓；未满格「继续」手动换行 ✓；回退旧行满格有错不跳走 ✓；回退旧行改对后自动前进 ✓；拼音候选上屏（说/话）✓；错字红/容错标点不红 ✓；退出组合键恢复阅读页且无新增截图 ✓（证据 59–65）。
+
+### 13.3 新装到可用的最短路径（v0.1.1）
+1. Root 安装 `LegadoCopy-0.1.1-release.apk`（核对 sha256 `cb2a9c91…`）。
+2. Vector 管理器 → 模块页（「未运行」分组）→ 点「Legado抄书 0.1.1」→ 右上角开关打开。
+3. 模块详情页 → 搜索栏右侧「选择」（多选带勾图标）→ 点 **「使用模块建议的范围」** → 三项自动勾选 → 点底部「应用」→ 弹窗点「软重启」/等重启。
+4. 开机后打开 Legado 阅读页 → 电源键+音量减进入抄书；再按退出。
+5. 排障：`cli modules ls | grep legado` 应为 enabled；`cli scope --json ls com.seashell.legadocopy` 应含 android / io.github.autsunset.legadovox / system 三项；`logcat -d | grep LegadoCopy` 应见 `copy mode entered`、`sampled reader background=0xffffc3c2`。
