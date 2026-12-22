@@ -62,6 +62,8 @@ final class CopyOverlay extends FrameLayout {
     private boolean reviewMode;
     private boolean suppressText;
     private boolean advancePosted;
+    private String pendingOverflow = "";
+    private int advanceRequestId;
     private boolean imeComposing;
     private boolean closed;
     private float downX, downY;
@@ -231,16 +233,45 @@ final class CopyOverlay extends FrameLayout {
                 return;
             }
         } catch (Throwable ignored) {}
+        if (activeLine != null && !pageHasLineKey(newWindow, textElementClass, activeLine.key)) {
+            // The reader moved to a page that has no copy input. Keep the copy layout
+            // untouched; exit will pull the reader back to the active copy line.
+            CopyModule.log("ignored external reader page without active copy line");
+            return;
+        }
         String activeKey = activeLine == null ? store.lastLineKey : activeLine.key;
         pageWindow = newWindow;
         setPageWindow(newWindow, copyPageIndex, true, activeKey);
+    }
+
+    void onHostPause() {
+        if (closed) return;
+        store.saveNow();
+    }
+
+    void onHostResume() {
+        if (closed || activeLine == null) return;
+        showKeyboard();
+        canvasView.invalidate();
+    }
+
+    /** On exit make sure the reader underneath is showing the page of the active copy line. */
+    void ensureReaderPage() {
+        if (closed || activeLine == null) return;
+        Object readerWindow = ReaderHook.currentPageWindow();
+        if (readerWindow == null || !pageHasLineKey(readerWindow, textElementClass, activeLine.key)) {
+            CopyModule.log("exit: restoring reader page to copy line " +
+                    activeLine.chapterIndex + ":" + activeLine.chapterPos);
+            ReaderHook.jumpToPosition(activeLine.chapterIndex, activeLine.chapterPos);
+        }
     }
 
     private void setPageWindow(Object window, int requestedPage, boolean firstLine, String preferredKey) {
         pageWindow = window;
         originalPage = XposedHelpers.getObjectField(window, "b");
         originalPageSignature = pageSignature(originalPage);
-        sourceLines = extractLines(originalPage);
+        sourceLines = extractLines(originalPage, textElementClass, true);
+        for (SourceLine line : sourceLines) line.input = store.get(line.key);
         paginate();
         CopyModule.log("copy layout: sourceLines=" + sourceLines.size() + ", subPages=" + copyPages.size());
         if (copyPages.isEmpty()) {
@@ -252,12 +283,15 @@ final class CopyOverlay extends FrameLayout {
         }
 
         int targetPage = requestedPage < 0 ? copyPages.size() - 1 : Math.min(requestedPage, copyPages.size() - 1);
-        if (preferredKey != null && !preferredKey.isEmpty()) {
-            for (int i = 0; i < copyPages.size(); i++) {
+        if (targetPage < 0) targetPage = 0;
+        String wantedKey = preferredKey != null && !preferredKey.isEmpty() ? preferredKey : store.lastLineKey;
+        SourceLine target = null;
+        if (wantedKey != null && !wantedKey.isEmpty()) {
+            for (int i = 0; i < copyPages.size() && target == null; i++) {
                 for (PlacedLine placed : copyPages.get(i).lines) {
-                    if (placed.line.key.equals(preferredKey)) {
+                    if (placed.line.key.equals(wantedKey)) {
                         targetPage = i;
-                        firstLine = true;
+                        target = placed.line;
                         break;
                     }
                 }
@@ -265,23 +299,17 @@ final class CopyOverlay extends FrameLayout {
         }
         copyPageIndex = Math.max(0, targetPage);
 
-        SourceLine target = null;
-        if (preferredKey != null) {
-            for (PlacedLine placed : currentPlacedLines()) {
-                if (placed.line.key.equals(preferredKey)) { target = placed.line; break; }
-            }
-        }
-        if (target == null && store.lastLineKey != null) {
-            for (PlacedLine placed : currentPlacedLines()) {
-                if (placed.line.key.equals(store.lastLineKey)) { target = placed.line; break; }
-            }
-        }
-        List<PlacedLine> placed = currentPlacedLines();
-        if (target == null && !placed.isEmpty()) {
-            target = firstLine ? placed.get(0).line : placed.get(placed.size() - 1).line;
-            if (firstLine) {
-                for (PlacedLine item : placed) {
-                    if (!isFull(item.line)) { target = item.line; break; }
+        if (target == null) {
+            List<PlacedLine> placed = currentPlacedLines();
+            if (!placed.isEmpty()) {
+                target = firstLine ? placed.get(0).line : placed.get(placed.size() - 1).line;
+                if (firstLine) {
+                    for (PlacedLine item : placed) {
+                        if (!isFull(item.line)) {
+                            target = item.line;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -303,7 +331,7 @@ final class CopyOverlay extends FrameLayout {
         return builder.toString();
     }
 
-    private List<SourceLine> extractLines(Object page) {
+    private static List<SourceLine> extractLines(Object page, Class<?> textElementClass, boolean logLines) {
         List<SourceLine> result = new ArrayList<>();
         if (page == null) return result;
         try {
@@ -319,22 +347,23 @@ final class CopyOverlay extends FrameLayout {
             float rowBaseline = 0f;
             for (Glyph glyph : glyphs) {
                 if (!row.isEmpty() && Math.abs(glyph.baseline - rowBaseline) > 2f) {
-                    addSourceLine(result, row);
+                    addSourceLine(result, row, page);
                     row = new ArrayList<>();
                 }
                 if (row.isEmpty()) rowBaseline = glyph.baseline;
                 row.add(glyph);
             }
-            if (!row.isEmpty()) addSourceLine(result, row);
-            result.sort(Comparator.comparingDouble(line -> line.baseline));
+            if (!row.isEmpty()) addSourceLine(result, row, page);
             for (int i = 0; i < result.size(); i++) {
                 SourceLine line = result.get(i);
                 float advance = i + 1 < result.size() ? result.get(i + 1).baseline - line.baseline : 0f;
                 if (advance <= 1f) advance = line.bottom - line.top;
                 if (advance <= 1f && i > 0) advance = result.get(i - 1).advance;
                 line.advance = Math.max(advance, 8f);
-                CopyModule.log("source[" + i + "] baseline=" + line.baseline + ", advance=" +
-                        line.advance + ", text=" + line.text.substring(0, Math.min(50, line.text.length())));
+                if (logLines) {
+                    CopyModule.log("source[" + i + "] baseline=" + line.baseline + ", advance=" +
+                            line.advance + ", text=" + line.text.substring(0, Math.min(50, line.text.length())));
+                }
             }
         } catch (Throwable t) {
             CopyModule.error("extract reader lines failed", t);
@@ -342,12 +371,33 @@ final class CopyOverlay extends FrameLayout {
         return result;
     }
 
-    private void addSourceLine(List<SourceLine> output, List<Glyph> row) {
+    private static void addSourceLine(List<SourceLine> output, List<Glyph> row, Object page) {
         row.sort(Comparator.comparingDouble(g -> g.left));
-        SourceLine line = new SourceLine(row);
-        if (line.requiredCount() > 0) {
-            line.input = store.get(line.key);
-            output.add(line);
+        SourceLine line = new SourceLine(page, row);
+        if (line.requiredCount() > 0) output.add(line);
+    }
+
+    static boolean pageHasLineKey(Object window, Class<?> textElementClass, String key) {
+        if (window == null || key == null || key.isEmpty()) return false;
+        try {
+            Object page = XposedHelpers.getObjectField(window, "b");
+            for (SourceLine line : extractLines(page, textElementClass, false)) {
+                if (key.equals(line.key)) return true;
+            }
+        } catch (Throwable t) {
+            CopyModule.error("check page line key failed", t);
+        }
+        return false;
+    }
+
+    static int[] parseLineKey(String key) {
+        if (key == null) return null;
+        String[] parts = key.split(":");
+        if (parts.length < 2) return null;
+        try {
+            return new int[]{Integer.parseInt(parts[0]), Integer.parseInt(parts[1])};
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -396,7 +446,9 @@ final class CopyOverlay extends FrameLayout {
         activeLine = line;
         reviewMode = review;
         if (line != null) {
+            boolean changed = !line.key.equals(store.lastLineKey);
             store.lastLineKey = line.key;
+            if (changed) store.saveAsync();
             CopyModule.log("active line required=" + line.requiredCount() + ", review=" + review +
                     ", text=" + line.text.substring(0, Math.min(60, line.text.length())));
             setEditorText(line.input);
@@ -418,28 +470,43 @@ final class CopyOverlay extends FrameLayout {
 
     private void onEditorTextChanged(Editable editable) {
         if (suppressText || activeLine == null || closed) return;
-        int composingStart = BaseInputConnection.getComposingSpanStart(editable);
-        int composingEnd = BaseInputConnection.getComposingSpanEnd(editable);
-        boolean composing = composingStart >= 0 && composingEnd >= 0 && composingStart != composingEnd;
+        boolean composing = isComposing();
         String value = editable.toString();
-        List<String> graphemes = graphemes(value);
         int required = activeLine.requiredCount();
-        if (!composing && graphemes.size() > required) {
-            value = truncateGraphemes(value, required);
-            setEditorText(value);
+        String overflow = "";
+        if (!composing && graphemes(value).size() > required) {
+            String kept = truncateGraphemes(value, required);
+            overflow = value.substring(kept.length());
+            setEditorText(kept);
+            value = kept;
         }
         activeLine.input = value;
         store.put(activeLine.key, value);
         store.saveAsync();
         canvasView.invalidate();
+        if (composing) return;
 
-        if (!composing && isFull(activeLine) && !advancePosted) {
+        if (!overflow.isEmpty()) {
+            // IMEs often commit a whole phrase (candidate + punctuation) in one call.
+            // Anything past this line's last slot is carried to the next line instead
+            // of being silently truncated.
+            pendingOverflow = pendingOverflow + overflow;
+            CopyModule.log("line overflow: kept=" + required + ", carry=" + overflow.length());
+        }
+        if (isFull(activeLine) && !advancePosted) {
             if (!reviewMode || isAllCorrect(activeLine)) {
                 advancePosted = true;
+                final int requestId = ++advanceRequestId;
                 MAIN.post(() -> {
+                    if (requestId != advanceRequestId) return;
                     advancePosted = false;
-                    if (!closed) nextLine();
+                    if (closed) return;
+                    String carry = pendingOverflow;
+                    pendingOverflow = "";
+                    advanceLine(carry);
                 });
+            } else {
+                pendingOverflow = "";
             }
         }
     }
@@ -447,20 +514,46 @@ final class CopyOverlay extends FrameLayout {
     void manualNextLine() {
         if (activeLine == null) return;
         CopyModule.log("manual next line");
-        nextLine();
+        cancelPendingAdvance();
+        advanceLine("");
     }
 
-    private void nextLine() {
+    private void cancelPendingAdvance() {
+        advanceRequestId++;
+        advancePosted = false;
+        pendingOverflow = "";
+    }
+
+    private void advanceLine(String carry) {
+        SourceLine before = activeLine;
         List<PlacedLine> lines = currentPlacedLines();
-        if (lines.isEmpty()) { nextCopyPage(); return; }
-        int index = indexOfActive(lines);
-        if (index >= 0 && index + 1 < lines.size()) {
-            SourceLine next = lines.get(index + 1).line;
-            setActiveLine(next, isFull(next));
-            showKeyboard();
-        } else {
+        if (lines.isEmpty()) {
             nextCopyPage();
+        } else {
+            int index = indexOfActive(lines);
+            if (index >= 0 && index + 1 < lines.size()) {
+                SourceLine next = lines.get(index + 1).line;
+                setActiveLine(next, isFull(next));
+                showKeyboard();
+            } else {
+                nextCopyPage();
+            }
         }
+        if (activeLine != null && activeLine != before && carry != null && !carry.isEmpty()) {
+            CopyModule.log("carry " + carry.length() + " chars to next line");
+            applyCarry(carry);
+        }
+    }
+
+    private void applyCarry(String carry) {
+        if (closed || activeLine == null) return;
+        Editable text = editor.getText();
+        if (text == null) return;
+        // Appending through the editor re-enters onEditorTextChanged so the carry is
+        // validated against the new line, split again if needed and stored normally.
+        text.append(carry);
+        Editable updated = editor.getText();
+        if (updated != null) editor.setSelection(updated.length());
     }
 
     private boolean isComposing() {
@@ -478,6 +571,7 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void previousLine() {
+        cancelPendingAdvance();
         List<PlacedLine> lines = currentPlacedLines();
         if (lines.isEmpty()) {
             if (copyPageIndex > 0) previousCopyPage();
@@ -503,6 +597,7 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void nextCopyPage() {
+        cancelPendingAdvance();
         if (copyPageIndex + 1 < copyPages.size()) {
             copyPageIndex++;
             List<PlacedLine> lines = currentPlacedLines();
@@ -515,6 +610,7 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void previousCopyPage() {
+        cancelPendingAdvance();
         if (copyPageIndex > 0) {
             copyPageIndex--;
             List<PlacedLine> lines = currentPlacedLines();
@@ -528,6 +624,7 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void turnOriginal(boolean next) {
+        cancelPendingAdvance();
         pendingPageRequest = next ? 0 : -1;
         pendingFirstLine = next;
         Object result = ReaderHook.turnOriginalPage(next);
@@ -637,6 +734,7 @@ final class CopyOverlay extends FrameLayout {
         float pageY = y / (scaleY == 0f ? 1f : scaleY);
         for (PlacedLine placed : currentPlacedLines()) {
             if (pageY >= placed.inputTop && pageY <= placed.inputBottom) {
+                cancelPendingAdvance();
                 setActiveLine(placed.line, isFull(placed.line));
                 showKeyboard();
                 return;
@@ -1048,7 +1146,7 @@ final class CopyOverlay extends FrameLayout {
         }
     }
 
-    private final class Glyph {
+    private static final class Glyph {
         final Object style;
         final String value;
         final float left, right, top, bottom, baseline, glyphOffsetX;
@@ -1070,16 +1168,17 @@ final class CopyOverlay extends FrameLayout {
         float width() { return right - left; }
     }
 
-    private final class SourceLine {
+    private static final class SourceLine {
         final List<Glyph> glyphs;
         final String text;
         final String key;
         final float top, bottom, baseline;
         final int requiredStart, requiredEnd;
+        final int chapterIndex, chapterPos;
         float advance;
         String input = "";
 
-        SourceLine(List<Glyph> source) {
+        SourceLine(Object originalPage, List<Glyph> source) {
             glyphs = new ArrayList<>(source);
             float minTop = Float.MAX_VALUE, maxBottom = -Float.MAX_VALUE;
             for (Glyph glyph : glyphs) {
@@ -1098,12 +1197,13 @@ final class CopyOverlay extends FrameLayout {
             while (end >= start && isWhitespace(glyphs.get(end).value)) end--;
             requiredStart = start;
             requiredEnd = end;
-            int chapterIndex = 0;
+            int index = 0;
             try {
                 Object id = XposedHelpers.getObjectField(originalPage, "a");
-                chapterIndex = intField(id, "a");
+                index = intField(id, "a");
             } catch (Throwable ignored) {}
-            int chapterPos = requiredCount() > 0 ? glyphs.get(start).chapterPosition : glyphs.get(0).chapterPosition;
+            chapterIndex = index;
+            chapterPos = requiredCount() > 0 ? glyphs.get(start).chapterPosition : glyphs.get(0).chapterPosition;
             key = CopyStore.lineKey(chapterIndex, chapterPos, text);
         }
 

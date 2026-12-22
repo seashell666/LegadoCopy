@@ -31,6 +31,8 @@ final class ReaderHook {
     private static boolean receiverRegistered;
     private static boolean turning;
     private static ClassLoader appClassLoader;
+    private static Class<?> textElementClass;
+    private static String pendingEnterKey;
 
     private ReaderHook() {}
 
@@ -58,6 +60,7 @@ final class ReaderHook {
         final Class<?> attachLambdaClass = XposedHelpers.findClass("bx.sa", appClassLoader);
         final Class<?> disposeLambdaClass = XposedHelpers.findClass("a2.u0", appClassLoader);
         final Class<?> routeDisposeClass = XposedHelpers.findClass("vy.x2", appClassLoader);
+        textElementClass = XposedHelpers.findClass("mt.i", appClassLoader);
 
         // bx.sa(case 2) is onComposeRendererAttached: it publishes surface.attached and registers render.
         XposedHelpers.findAndHookMethod(attachLambdaClass, "invoke", Object.class, new XC_MethodHook() {
@@ -107,10 +110,21 @@ final class ReaderHook {
         XposedHelpers.findAndHookMethod(controllerClass, "h0", windowClass, new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
-                if (controller == param.thisObject) {
-                    pageWindow = param.args[0];
-                    if (overlay != null && !turning) overlay.onExternalWindow(pageWindow);
+                if (controller != param.thisObject) return;
+                pageWindow = param.args[0];
+                if (pendingEnterKey != null) {
+                    if (CopyOverlay.pageHasLineKey(pageWindow, textElementClass, pendingEnterKey)) {
+                        pendingEnterKey = null;
+                        if (overlay == null) {
+                            CopyModule.log("copy mode enter: reader reached last copy page");
+                            enterOverlay(pageWindow);
+                        }
+                    } else {
+                        CopyModule.log("jumped reader page does not contain last copy line");
+                    }
+                    return;
                 }
+                if (overlay != null && !turning) overlay.onExternalWindow(pageWindow);
             }
         });
         // u00.e(bx.i00) publishes ReaderBackgroundState.
@@ -154,6 +168,7 @@ final class ReaderHook {
                 if (activity == param.thisObject) {
                     foreground = true;
                     publishReaderState();
+                    if (overlay != null) overlay.onHostResume();
                 }
             }
         });
@@ -162,9 +177,18 @@ final class ReaderHook {
             protected void beforeHookedMethod(MethodHookParam param) {
                 if (activity == param.thisObject) {
                     foreground = false;
-                    closeOverlay();
+                    // Copy mode is deliberately NOT closed here: screen-off, charging
+                    // popups or another app pausing the reader must not end copying.
+                    // Only the power + volume-down chord (or the activity ending) exits.
+                    if (overlay != null) overlay.onHostPause();
                     publishReaderState();
                 }
+            }
+        });
+        XposedHelpers.findAndHookMethod(Activity.class, "onDestroy", new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (activity == param.thisObject) detach();
             }
         });
         CopyModule.log("reader hooks installed for obfuscated 1.2.0");
@@ -198,6 +222,7 @@ final class ReaderHook {
     }
 
     private static void detach() {
+        pendingEnterKey = null;
         closeOverlay();
         attached = false;
         MAIN.removeCallbacks(heartbeat);
@@ -227,13 +252,48 @@ final class ReaderHook {
             closeOverlay();
             return;
         }
+        if (pendingEnterKey != null) {
+            pendingEnterKey = null;
+            CopyModule.log("copy mode enter cancelled");
+            return;
+        }
         if (pageWindow == null) {
             CopyModule.log("copy mode ignored: no page window");
             return;
         }
+        String lastKey = "";
+        try {
+            lastKey = CopyStore.open(activity).lastLineKey;
+        } catch (Throwable t) {
+            CopyModule.error("read copy store failed", t);
+        }
+        if (lastKey != null && !lastKey.isEmpty()
+                && !CopyOverlay.pageHasLineKey(pageWindow, textElementClass, lastKey)) {
+            int[] position = CopyOverlay.parseLineKey(lastKey);
+            if (position != null) {
+                // The reader is on another page: jump back to the last copy position in
+                // the book and enter copy mode as soon as that page is published.
+                pendingEnterKey = lastKey;
+                CopyModule.log("copy mode enter: jumping reader to last position " +
+                        position[0] + ":" + position[1]);
+                jumpToPosition(position[0], position[1]);
+                MAIN.postDelayed(() -> {
+                    if (pendingEnterKey != null) {
+                        CopyModule.log("copy jump timed out, entering on current page");
+                        pendingEnterKey = null;
+                        if (overlay == null && attached && pageWindow != null) enterOverlay(pageWindow);
+                    }
+                }, 2000L);
+                return;
+            }
+        }
+        enterOverlay(pageWindow);
+    }
+
+    private static void enterOverlay(Object window) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
-            overlay = new CopyOverlay(activity, controller, pageWindow, background);
+            overlay = new CopyOverlay(activity, controller, window, background);
             content.addView(overlay, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             overlay.bringToFront();
@@ -247,10 +307,31 @@ final class ReaderHook {
         }
     }
 
+    static Object currentPageWindow() {
+        return pageWindow;
+    }
+
+    /** Opens the reader at a chapter position through Legado's own OpenChapterResult event. */
+    static void jumpToPosition(int chapterIndex, int chapterPos) {
+        if (controller == null) return;
+        try {
+            Object yx = XposedHelpers.getObjectField(controller, "b");
+            Class<?> qjClass = XposedHelpers.findClass("bx.qj", appClassLoader);
+            Object event = qjClass.getConstructor(int.class, int.class, boolean.class)
+                    .newInstance(chapterIndex, chapterPos, false);
+            XposedHelpers.callMethod(yx, "L", event);
+            CopyModule.log("requested reader jump chapter=" + chapterIndex + ", pos=" + chapterPos);
+        } catch (Throwable t) {
+            CopyModule.error("reader jump failed", t);
+        }
+    }
+
     private static void closeOverlay() {
         if (overlay == null) return;
+        pendingEnterKey = null;
         CopyOverlay old = overlay;
         overlay = null;
+        try { old.ensureReaderPage(); } catch (Throwable t) { CopyModule.error("sync reader page on exit failed", t); }
         old.close();
         if (activity != null) {
             ViewGroup content = activity.findViewById(android.R.id.content);

@@ -131,9 +131,10 @@ $env:ANDROID_SDK_ROOT='C:\windows软件编译\android-sdk'
 ### 6.1 安装（MIUI 上普通 `adb install` 会被取消，必须走 Root）
 ```powershell
 $adb='F:\D\10-工具\platform-tools\adb.exe'
-# Legado抄书 v0.1.1（0.1.0 为旧问题版；0.1.1 修复背景/对齐/推荐作用域/删除键）
-$apk='C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff\LegadoCopy-0.1.1-release.apk'
-# release sha256 = cb2a9c9195e9958510ff8ae44065cab27ae4a93ab5893564571d38e13d717321
+# Legado抄书 v0.1.2（0.1.0/0.1.1 为旧版；0.1.2 修复输入溢出丢字、暂停误退出、退出/再进入不回上次位置）
+$apk='C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff\LegadoCopy-0.1.2-release.apk'
+# release sha256 = 8edc39278f11dff739e9c1bbb0246f568211617c7935b496f67e6758d1bdc95f（35387 字节，versionName 0.1.2 / versionCode 3）
+# 旧 0.1.1 sha256 = cb2a9c9195e9958510ff8ae44065cab27ae4a93ab5893564571d38e13d717321
 # 旧 0.1.0 sha256 = e7d736bab777dbba2c44950dde855917506b3bde0f99521aedaf8c617dc74f2b（勿再安装）
 # Git Bash 下 push 远程路径要防路径转换：MSYS_NO_PATHCONV=1
 MSYS_NO_PATHCONV=1 & $adb -s 32ae2fcf push $apk /data/local/tmp/legado-copy.apk
@@ -328,3 +329,33 @@ su 0 -c "/data/adb/modules/zygisk_vector/cli scope --json ls com.seashell.legado
 3. 模块详情页 → 搜索栏右侧「选择」（多选带勾图标）→ 点 **「使用模块建议的范围」** → 三项自动勾选 → 点底部「应用」→ 弹窗点「软重启」/等重启。
 4. 开机后打开 Legado 阅读页 → 电源键+音量减进入抄书；再按退出。
 5. 排障：`cli modules ls | grep legado` 应为 enabled；`cli scope --json ls com.seashell.legadocopy` 应含 android / io.github.autsunset.legadovox / system 三项；`logcat -d | grep LegadoCopy` 应见 `copy mode entered`、`sampled reader background=0xffffc3c2`。
+
+---
+
+## 14. 第三轮修复与复测摘要（2026-12-22 21:30–21:46，v0.1.2）
+
+完整记录见同目录 **`验证报告-第三轮-20261222.md`**，证据 `evidence\67`–`75`。
+
+### 14.1 修了什么
+1. **输入超格丢字（Bug A）**：旧 `onEditorTextChanged` 在非组合态超格时 `truncateGraphemes` 截断后直接丢弃多余字符；豆包把“候选+标点”一次 `commitText`，超格部分就没了。现截到 `requiredCount()` 后把剩余部分存入 `pendingOverflow`，随自动前进 `advanceLine(carry)` 带到下一行，由 `applyCarry` 追加到新行 EditText 并重新校验/保存；手动换行/翻页/点选行先 `cancelPendingAdvance()` 清空，避免串行。实测 `commitText length=12` → `line overflow: kept=7, carry=5` → 下一行 `carry 5 chars to next line`（证据 70）；豆包 2 字行一次提交 4 字 → `kept=2, carry=2`（证据 67/68）。
+2. **抄书模式易被退出（Bug B1）**：旧 `Activity.onPause` 直接 `closeOverlay()`，熄屏/系统弹窗/切应用/插电 UI 都会退出。现 `onPause` 只记 `foreground=false` + `overlay.onHostPause()` 存盘，不再关闭 overlay；`onResume` 调 `onHostResume()` 恢复键盘与重绘；只有电源+音量减组合键（或 Activity `onDestroy` → `detach` 兜底）才退出。实测熄屏再亮屏、切系统设置再返回、ADB/豆包输入法切换、`dumpsys battery set ac/usb` 插电模拟、Back 键后仍保持抄书模式（证据 69/74/75）。
+3. **退出/再进入不是上次抄写位置（Bug B2）**：
+   - active line 变化即更新并保存 `store.lastLineKey`；
+   - 进入抄书时若当前页不含 `lastLineKey`，`ReaderHook.toggleCopyMode` 用 `jumpToPosition(chapter,pos)` 发 `bx.yx.L(bx.qj(chapter,pos,false))`（复用 Legado 自身 `tv.v1.V` 重建页面），等 `sb.h0` 发布含该行的新页再 `enterOverlay`，2 秒超时兜底；
+   - 退出前 `closeOverlay` 调 `ensureReaderPage()`，阅读器不在 active line 所在页时同样跳回；
+   - `onExternalWindow` 过滤不含 active line 的外部页，避免内部状态被带跑。
+   实测退出后阅读器停在含当前抄写行的原书页（证据 71）；手动翻走两页（证据 72）后再按组合键：日志 `jumping reader to last position 7:1605` → `requested reader jump chapter=7, pos=1605` → `reader reached last copy page` → `copy mode entered`，直接回到上次抄写页且输入行/光标在位（证据 73）。
+4. **版本**：`versionName 0.1.2` / `versionCode 3`，APK 35387 字节，sha256 `8edc3927…`。
+
+### 14.2 证据索引（67–75）
+- 67：豆包组合态候选“我们一起”待提交；68：提交后“我们”留本行、“一起”带到下一行输入行；69：豆包输入法下熄屏再亮屏仍保持；70：新 APK 一次提交 12 字符 → 本行 7 字 + 下一行 5 字带光标；71：退出后阅读器停在当前抄写行页；72：退出后翻到别的页；73：再次进入跳回上次抄写页；74：最新 APK 熄屏再亮屏仍保持；75：第三轮完整日志与清理说明。
+
+### 14.3 本轮改动文件
+- `CopyOverlay.java`（1225 行）：`pendingOverflow`、`advanceLine(String)`、`applyCarry`、`cancelPendingAdvance`、`setPageWindow(..., preferredKey)`、`onExternalWindow` 过滤、`onHostPause/onHostResume`、`ensureReaderPage`、静态 `pageHasLineKey/parseLineKey`。
+- `ReaderHook.java`（359 行）：`onPause` 不再退出、`onResume/onDestroy`、`pendingEnterKey` 门控 `sb.h0`、`toggleCopyMode` 跳回上次位置、`enterOverlay`、`jumpToPosition`、`closeOverlay` 先 `ensureReaderPage`。
+- `app/build.gradle`：versionCode 3 / versionName 0.1.2。
+- 同步：`handoff/module-src/`、`handoff/LegadoCopy-0.1.2-release.apk`。
+
+### 14.4 测试数据清理
+- 测完已把设备 store 还原为 680 字节、11 条原有记录、`lastLineKey=7:1595:8dc7a684`（属主 `u0_a337`）；默认输入法还原豆包；`svc power stayon false`。
+

@@ -1,0 +1,114 @@
+第三轮真机验证（v0.1.2）关键日志与说明
+设备：f2cf833f（Xiaomi 11 / M2011K2C，Android 13 / MIUI V140，Vector v2.2 3080，API 102）
+APK：com.seashell.legadocopy 0.1.2 / versionCode 3，sha256 8edc39278f11dff739e9c1bbb0246f568211617c7935b496f67e6758d1bdc95f
+（设备已安装 base.apk 的 sha256 与构建产物一致）
+
+一、Bug A：多余的字不再被丢弃（跨格携带到下一行）
+1) 新 APK 现测（2026-12-22 21:43，ADB 键盘一次 commitText 12 字符，当前行 required=7）：
+   日志：
+     21:43:53.767  I LegadoCopy: IME IC commitText length=12
+     21:43:53.774  I LegadoCopy: line overflow: kept=7, carry=5
+     21:43:53.795  I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+     21:43:53.798  I LegadoCopy: carry 5 chars to next line
+   界面（证据 70）：原行位置显示输入 abcdefg（7 字），下一行（原“　　李木田正待任”上方）显示带光标的 hijkl（5 字），12 个字符全部保留。
+2) 豆包输入法（20:36–21:39 实测，截图 67/68/69）：
+   - 组合态候选“我们一起”一次提交（commitText length=4，当前行 required=2）：
+     line overflow: kept=2, carry=2 -> 本行保留“我们”，剩余“一起”带到下一行输入行；
+   - 纯逗号 commitText length=1 正常写入，不再丢字；
+   - 截图 67：组合态候选栏“我们一起”；截图 68：提交后“我们”“一起”分列两行输入行，无字丢失。
+3) 机制：onEditorTextChanged 对非组合态超格文本截到 required 后，其余字符进入 pendingOverflow，
+   由 advanceLine(carry) 推进到下一行后用 applyCarry 追加到新行 EditText（再走一遍校验/溢出/保存），
+   因而跨格文本会继续按行拆分，不会静默截断。
+
+二、Bug B：不易被退出（onPause 不再关闭抄书）；退出/再进入落在上次抄写位置
+1) 现测（21:44–21:45，日志即下方完整 log-r3f.txt）：
+   - 21:44:06 切到豆包输入法：keyboard height=1210, subPages=4，仍是抄书布局；
+   - 21:44:09 组合键退出：copy mode exited（无异常）；
+   - 21:44:34 阅读器已翻到别的页（证据 72），再次按组合键：
+       21:44:34.966  copy mode enter: jumping reader to last position 7:1605
+       21:44:34.972  requested reader jump chapter=7, pos=1605
+       21:44:35.009  jumped reader page does not contain last copy line   （阅读器重建前的旧页回调）
+       21:44:35.036  copy mode enter: reader reached last copy page      （重建后新页回调）
+       21:44:35.038  active line required=6, review=false, text=　　李木田正待任
+       21:44:35.039  copy mode entered
+     界面（证据 73）：直接回到上次抄写的页面，输入行“hijkl”与光标仍在，继续抄写。
+   - 21:44:49 熄屏（keyevent 26）：system reader active=false，期间没有 copy mode exited；
+     21:44:51 亮屏解锁：system reader active=true，keyboard height=1210, subPages=4，
+     仍是抄书布局且 active line 不变（证据 74）。随后 21:45:06 按组合键才退出：
+       copy mode exited。
+   - 退出落地页：21:44:09 退出时，当前抄写行 7:1605（“　　李木田正待任”）与上一行
+     7:1595（“了李长湖身上。”）正在阅读器当前页；退出后截图 71 即该原书页，
+     没有跳回更早/别的页。
+2) 机制：
+   - ReaderHook 只保留 Activity.onPause 记录前台状态 + 存盘，不再调用 closeOverlay()；
+     仅组合键（或 Activity onDestroy 时 detach）退出；
+   - toggleCopyMode：若 store.lastLineKey 不在当前阅读页，调用 jumpToPosition(chapter,pos)
+     （bx.yx.L(bx.qj(chapter,pos,false))，走阅读器自身 tv.v1.V 重建该位置页），
+     等 sb.h0 发布含该行的新页后 enterOverlay；2 秒超时兜底；
+   - closeOverlay 时先 ensureReaderPage()：阅读器当前页不含 activeLine 所在行时同样跳回该行所在页；
+   - CopyOverlay.onExternalWindow：外部翻到不含当前抄书行的页时忽略，避免内部状态被带跑。
+
+三、本次测试后的清理
+- 测试产生的两行临时内容（7:1595 “abcdefg”、7:1605 “hijkl”）已删除，设备 store 已还原为
+  用户原有 11 条记录、lastLineKey=7:1595:8dc7a684（680 字节，属主 u0_a337）；
+- 默认输入法已还原为 com.bytedance.android.doubaoime/.ImeService；svc power stayon false。
+
+四、完整日志（21:43:15–21:45:06，已去掉每行重绘的 source[] 行）
+--------- beginning of main
+12-22 21:43:15.407  1867  1867 I LegadoCopy: system reader active=true
+12-22 21:43:38.212  1867  4571 I LegadoCopy: copy combination detected
+12-22 21:43:38.228 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:43:38.229 18769 18769 I LegadoCopy: active line required=7, review=false, text=了李长湖身上。
+12-22 21:43:38.239 18769 18769 I LegadoCopy: copy mode entered
+12-22 21:43:38.246 18769 18769 I LegadoCopy: sampled reader background=0xffffc3c2
+12-22 21:43:38.258 18769 18769 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7
+12-22 21:43:38.323  1867  4571 I LegadoCopy: copy combination released
+12-22 21:43:38.325 18769 18769 I LegadoCopy: IME onKeyPreIme=KEYCODE_VOLUME_DOWN/1
+12-22 21:43:38.326 18769 18769 I LegadoCopy: IME view key=KEYCODE_VOLUME_DOWN, action=1
+12-22 21:43:38.457 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-22 21:43:38.457 18769 18769 I LegadoCopy: active line required=7, review=false, text=了李长湖身上。
+12-22 21:43:38.458 18769 18769 I LegadoCopy: keyboard height=1210, subPages=4
+12-22 21:43:51.775 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:43:51.775 18769 18769 I LegadoCopy: active line required=7, review=false, text=了李长湖身上。
+12-22 21:43:51.775 18769 18769 I LegadoCopy: keyboard height=0, subPages=3
+12-22 21:43:51.826 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:43:51.826 18769 18769 I LegadoCopy: active line required=7, review=false, text=了李长湖身上。
+12-22 21:43:51.826 18769 18769 I LegadoCopy: keyboard height=66, subPages=3
+12-22 21:43:53.767 18769 18769 I LegadoCopy: IME IC commitText length=12
+12-22 21:43:53.774 18769 18769 I LegadoCopy: line overflow: kept=7, carry=5
+12-22 21:43:53.795 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:43:53.798 18769 18769 I LegadoCopy: carry 5 chars to next line
+12-22 21:44:06.263 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:44:06.263 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:06.264 18769 18769 I LegadoCopy: keyboard height=0, subPages=3
+12-22 21:44:06.340 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-22 21:44:06.340 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:06.341 18769 18769 I LegadoCopy: keyboard height=1210, subPages=4
+12-22 21:44:09.006  1867  5860 I LegadoCopy: copy combination detected
+12-22 21:44:09.019 18769 18769 I LegadoCopy: copy mode exited
+12-22 21:44:09.113  1867  5860 I LegadoCopy: copy combination released
+12-22 21:44:34.961  1867  2717 I LegadoCopy: copy combination detected
+12-22 21:44:34.966 18769 18769 I LegadoCopy: copy mode enter: jumping reader to last position 7:1605
+12-22 21:44:34.972 18769 18769 I LegadoCopy: requested reader jump chapter=7, pos=1605
+12-22 21:44:35.009 18769 18769 I LegadoCopy: jumped reader page does not contain last copy line
+12-22 21:44:35.036 18769 18769 I LegadoCopy: copy mode enter: reader reached last copy page
+12-22 21:44:35.038 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:44:35.038 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:35.039 18769 18769 I LegadoCopy: copy mode entered
+12-22 21:44:35.066  1867  2717 I LegadoCopy: copy combination released
+12-22 21:44:35.080 18769 18769 I LegadoCopy: sampled reader background=0xffffc3c2
+12-22 21:44:35.084 18769 18769 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7
+12-22 21:44:35.256 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-22 21:44:35.257 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:35.257 18769 18769 I LegadoCopy: keyboard height=1210, subPages=4
+12-22 21:44:49.891  1867  1867 I LegadoCopy: system reader active=false
+12-22 21:44:49.972 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-22 21:44:49.972 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:49.973 18769 18769 I LegadoCopy: keyboard height=0, subPages=3
+12-22 21:44:51.874  1867  1867 I LegadoCopy: system reader active=true
+12-22 21:44:51.943 18769 18769 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-22 21:44:51.943 18769 18769 I LegadoCopy: active line required=6, review=false, text=　　李木田正待任
+12-22 21:44:51.943 18769 18769 I LegadoCopy: keyboard height=1210, subPages=4
+12-22 21:45:06.096  1867  5846 I LegadoCopy: copy combination detected
+12-22 21:45:06.106 18769 18769 I LegadoCopy: copy mode exited
+12-22 21:45:06.206  1867  5846 I LegadoCopy: copy combination released
