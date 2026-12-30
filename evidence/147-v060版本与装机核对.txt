@@ -1,0 +1,10 @@
+v0.6.0 版本与装机核对（2026-12-31 02:00–02:05）
+- build.gradle: versionCode 10 / versionName "0.6.0"；包名 com.seashell.legadocopy 不变。
+- 源码改动（CopyOverlay.java）：
+    SOURCE_PURPLE = 0xFF7B2CBF（原文「韵味紫」，候选1；四候选试完最后还原成候选1装回真机）
+    CURSOR_BREATH_MS = 2000L（原来 1200L → 完整呼吸 1.2s/50次每分 改为 2.0s/30次每分，贝壳选定 30 次/分钟）
+    CURSOR_FRAME_MS = 50L 不变（20fps 步进；2.0s 周期 = 40 步/周期，比原 24 步更细）
+- APK: 209931 字节，sha256 072bd9ed9abba6051dfb20eccb9f34e18b26b4b510c8b667e9a11d5bfb6e1459
+- 真机 dumpsys package com.seashell.legadocopy: versionCode=10 versionName=0.6.0 lastUpdateTime=2026-12-31 02:04:29
+- 验证流程：每候选 pm install -r → am force-stop → monkey 启动 → 书架点《玄鉴仙族》→ 截屏组合键进抄书 → screencap。
+- 收尾清理：/data/local/tmp/x.apk 待删（收尾时删）；前台还给 com.yunx.app。

@@ -46,14 +46,14 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Source text to be copied: purple-pink #EF21A7 (trying an alternate to China red); wrong input and the caret stay China red, correct input keeps reader ink. */
-    private static final int SOURCE_PINK = 0xFFEF21A7;
-    /** Soft "breathing" caret: full cycle length in milliseconds. */
-    private static final long CURSOR_BREATH_MS = 1200L;
+    /** Source text to be copied: "韵味紫" #7B2CBF (candidate 1 of 4 previewed in v0.6.0); wrong input and the caret stay China red, correct input keeps reader ink. */
+    private static final int SOURCE_PURPLE = 0xFF7B2CBF;
+    /** Soft "breathing" caret: full cycle length in milliseconds (2000ms = 30 breaths per minute). */
+    private static final long CURSOR_BREATH_MS = 2000L;
     /**
      * The caret alpha is stepped at ~20fps instead of every display frame: any per-frame
-     * animation of this window replaying at 60fps cost ~30% CPU on the phone, while 24 steps
-     * per 1.2s breath still look smooth for a soft fade.
+     * animation of this window replaying at 60fps cost ~30% CPU on the phone, while 40 steps
+     * per 2.0s breath still look smooth for a soft fade.
      */
     private static final long CURSOR_FRAME_MS = 50L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -1211,10 +1211,10 @@ final class CopyOverlay extends FrameLayout {
         caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
-    /** Source text being copied: full #EF21A7 (wrong input / caret keep China red). */
+    /** Source text being copied: full "韵味紫" #7B2CBF (wrong input / caret keep China red). */
     private Paint paintOriginal(Object style) {
         Paint paint = basePaint(style);
-        paint.setColor(SOURCE_PINK);
+        paint.setColor(SOURCE_PURPLE);
         paint.setAlpha(255);
         return paint;
     }
