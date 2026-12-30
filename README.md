@@ -740,3 +740,18 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
   - 夜间 04:1x 正常态：左时钟空白、右图标显示；抄书态：顶部左右全空，g1/g2/g3 三帧液态玻璃按钮贴底、左右留 36px、高光流动；日志 7.699s 保持 → 321ms 快淡回调 → GONE（evidence 199–201、203）。
   - 临设 10:25（auto_time=0，测完 auto_time=1 已自动恢复 04:19:59）：正常态左 `10:25` + 右图标；抄书态两侧全空（日志 `clock hidden (copy mode)`）；退出后左 `10:25` + 右图标全恢复（evidence 202、204）。
   - 键盘弹起时按钮位于键盘下方被遮住（按贝壳要求可接受）；按返回隐藏键盘后可见可点。贝壳 store md5 `8aa414fb…` 测前测后未变（evidence 205）。
+
+## 28. 第十六轮：抄书配色反转 + 四套水滴流动液态玻璃候选（2026-12-31，v0.9.0-cand）
+
+完整记录见 **`docs\验证报告-第十六轮-20261231.md`**，证据 `evidence\207`–`222`。
+
+- 需求：① 原文改回原「抄错时的红色」`#E60012`；抄对的字也 `#E60012`；抄错字改葡萄紫 `#6F2DA8`；光标仍中国红；②【清空抄书记录】按 4 个开源仓库做 4 套液态玻璃候选给贝壳选：`WhiteMoon319/Yinli`（音璃）、`sjtt2/HeyBox-LiquidGlass`（黑盒）、`liuran001/WeChat-LiquidGlass`（微信 KernelSU）、`Xposed-Modules-Repo/io.github.jhihhe.doula`（liquidtab）；③ 中途补充：**要水滴流动态水玻璃，静止不要底下花色模糊变化，只在动的时候出现水花 / 水液体流动**。
+- 配色（`CopyOverlay.java`）：`CHINA_RED=0xFFE60012` 用于 `paintOriginal()` 与抄对 `paintTyped(...,false)`；`SOURCE_PURPLE=0xFF6F2DA8` 现在只用于抄错 `paintTyped(...,true)`；`CaretView` 仍 `CHINA_RED`；清空按钮文字色未动。真机输入错字 `a` 验证：原文/抄对「灰青色」/光标均 `(230,0,18)`，错字 `a` 为 `(111,45,168)`，近黑像素 0（evidence 217–218、220）。
+- `LiquidGlassButton.java` 重写（纯 Canvas 2D，删掉过程稿的彩色环境色场/RuntimeShader/常驻流动光斑）：
+  - 静止 = 干净半透明水玻璃：仅同色系轻光感 + 风格化高光/描边，无多色底、无动画、零重绘（tick 只在进入动画、手指按住、松手衰减、impact 620ms 内运行，GONE/detach 即停）。
+  - 动才有水花：进入 0.85s 水珠落定 + 两圈水波；按下玻璃鼓起 + 阻尼挤压回弹、指尖处 3 圈错相水波（白亮水脊 + 暗玫瑰折射槽）、水珠鼓起高光与顶缘亮唇；按住拖动时 `followX` 平滑追指尖，水波/高光跟手指走；松手约 0.2–0.3s 收掉。`setElevation(0)` 去掉灰黑系统投影边，改自有高光+内缘塑形。
+  - 4 风格（`filesDir/legado_copy/glass_style` 1..4 切换，缺省 1）：1 音璃・奶雾水膜（奶白膜+双峰 Bloom）；2 黑盒・水珠（最清透+左肩静态水珠高光+折光厚边/内缘暗槽）；3 微信・清晶（冷粉白 40% 洗色+细锐白 Bloom 边）；4 Doula・暖珀（暖奶油+左上柔光/右下暖金双光源 Bloom，未复制 GPL 代码仅用设计思想独立实现）。
+- 版本：`versionCode 18` / `versionName 0.9.0-cand`；最终 APK 220955B，md5 `2AF00D82…`，sha256 `D5D00217…`，lastUpdateTime 2026-12-31 04:44:08。
+- 真机验证（小米11 1440×3200）：四套均截「静止 / 按下 0.3s / 拖到右侧 / 松手 0.8s」，水波按下出现、拖动跟手、松手消退（evidence 207–216）；真实 `input swipe` 点清空按钮仍走通「overlay touch → clear button clicked → 确认对话框」（BACK 取消未清空，evidence 219）；7.7s 保持 + 0.3s 快淡未改。
+- 数据收尾：测前备份 `v090\store-before\` 已还原并逐项 md5 校验一致（`9c394db1… / 61a6299b… / 1e0c139e… / 6976ac3d…`）；临时 `glass_style` 文件删除；设备回阅读页非抄书态（evidence 220–221）。
+- 待定：**等贝壳从 4 套里选 1 套**再固化正式默认并出正式版 APK；水波连续动效目前为两帧真机静态验证，必要时可补录 2–3s 屏幕视频。历史遗留不变（重启自启根因、删字恢复回归、静止 CPU、中文整句 commit、夜间/EInk 底色）。

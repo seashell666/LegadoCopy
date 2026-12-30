@@ -1,0 +1,28 @@
+v0.9.0-cand 装机 / 配色像素 / store 还原核对（2026-12-31 04:44–04:47）
+
+[装机信息]
+versionCode=18  versionName=0.9.0-cand  lastUpdateTime=2026-12-31 04:44:08
+APK: module\app\build\outputs\apk\release\app-release.apk
+大小: 220955 字节
+MD5: 2AF00D82CC2AFC641122B762612CB065
+SHA256: D5D0021734ECF11B36DE0B1A4B156DB7236F580E8531F532C9E32CD141FBA8A2
+
+[配色真机验证：原文红 #E60012 / 抄对红 #E60012 / 抄错紫 #6F2DA8 / 光标中国红 #E60012]
+日志：12-31 04:45:23.831 active line required=8, review=false, text=灰青色的镜子静静
+操作：`input text a`（KEYCODE_A）在已抄对的「灰青色」后输入错字 a。
+截图 wrong-1-a.png：整屏顶部原文两行为红色；用户行「灰青色」为红色、错字「a」为葡萄紫、光标为红色；底部玻璃按钮为候选1。
+局部像素统计（区域 y=1380..1640）：
+  (248,227,230) 231803  #F8E3E6 抄书粉底
+  (230,0,18)    18072   #E60012 中国红（原文+抄对「灰青色」+光标）
+  (111,45,168)  2627    #6F2DA8 葡萄紫（错字 a）
+  black-ish (r,g,b<60) 0 像素（没有残留黑色抄对字）
+证据：217-v090-配色验证-原文红-抄对红-抄错紫-光标红.png、218-v090-配色验证-局部放大-抄对灰青色红-错字a紫-光标红.png
+
+[store 测前备份 = 测后设备 md5（4 个 JSON 全部一致）]
+9c394db1fa94995e77bd148f7f78a41a  2d22b5898249caec828e81f6ff07a4f9d75b71094ecc1c47e4e96621f9a873ee.json (55B)
+61a6299bd6e72088b1f8e1fb98f76a86  3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json (11181B)
+1e0c139ec47b192a2d54f7446c882128  d8a709d1d08e482e22ebf135033a0c77c2891d68011f0e26d10018a535c3b0f7.json (52B)
+6976ac3db7c60cfc35c8834c1fbc4b3c  f7bbf84f1caf1a67d44c226aad1a5a4f4dca97f1335212cb0ca13e119e7b893c.json (55B)
+测前备份：copy-mode\v090\store-before\；测试中因输入 a 临时变 11182B，退出抄书 force-stop 后由备份覆盖回 11181B 并逐项 md5 校验一致。
+临时切换文件 /data/user/0/io.github.autsunset.legadovox/files/legado_copy/glass_style 已删除（目录仅剩 4 个 JSON，owner u0_a337，mode 600）；之后 APK 缺省风格=候选1（STYLE_YINLI）。
+设备收尾：Vox 回到阅读页、非抄书态（evidence 221），状态栏按 05:00–21:00 规则正常显示。

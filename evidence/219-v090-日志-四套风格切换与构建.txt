@@ -1,0 +1,28 @@
+v0.9.0-cand 构建与真机日志摘录（2026-12-31 04:35–04:46，小米11 f2cf833f）
+
+[构建]
+gradle assembleRelease → BUILD SUCCESSFUL in 4s
+APK: module\app\build\outputs\apk\release\app-release.apk
+
+[四套玻璃风格选择日志（v0.9.0 首轮，与最终版同一套 styleName 字符串）]
+12-31 04:41:43.734  6276  6276 I LegadoCopy: liquid glass button style=1 (yinli-milk-film)
+12-31 04:41:51.368  6276  6276 I LegadoCopy: liquid glass button style=2 (heybox-waterdrop)
+12-31 04:41:59.001  6276  6276 I LegadoCopy: liquid glass button style=3 (wechat-crystal)
+12-31 04:42:06.684  6276  6276 I LegadoCopy: liquid glass button style=4 (doula-warm-cream)
+
+[清空按钮 7.7s 保持 + 0.3s 快淡（最终版每轮进入抄书均打印，未改动）]
+12-31 04:44:21.363 10009 10009 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms
+12-31 04:44:21.364 10009 10009 I LegadoCopy: copy mode entered
+12-31 04:44:21.365 32625 32625 I LegadoCopy: systemui copy mode active=true
+12-31 04:44:27.531 10009 10009 I LegadoCopy: copy mode exited
+12-31 04:44:27.533 32625 32625 I LegadoCopy: systemui copy mode active=false
+（后续 04:44:29 / 04:44:36 / 04:44:44 三轮 style 2/3/4 同样打印 hold=7700ms, fade=300ms）
+
+[点击/拖动交互回归（真实 input swipe 路径）]
+12-31 04:43:10.076  6276  6276 I LegadoCopy: overlay touch on clear button x=480.0, y=3085.0
+12-31 04:43:11.695  6276  6276 I LegadoCopy: clear button clicked
+（→ 弹出「清空抄书记录」确认对话框；已按 BACK 取消，未清空任何记录；随后退出抄书并从测前备份还原 store）
+
+[静态水波交互测试]
+m1..m4 每轮用 `input motionevent DOWN 620 3085`（按下 0.3s 截 press）→ `input motionevent MOVE 1060 3085`（拖到右侧截 move）→ `CANCEL 1060 3085`（取消，不触发点击），截图 evidence 207–216。
+logcat 中无崩溃、无 shader 失败日志（最终版为纯 Canvas 2D 绘制，不再依赖 RuntimeShader）。

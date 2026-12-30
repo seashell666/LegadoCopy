@@ -48,7 +48,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Source text to be copied: 葡萄紫 #6F2DA8 (贝壳 v0.8.0 选定，v0.6.0 四候选里的候选3); wrong input and the caret stay China red, correct input keeps reader ink. */
+    /** v0.9.0 抄书配色（贝壳 2026-12-31 改）：原文与抄对的字 = 错字红 CHINA_RED；抄错的字 = 葡萄紫 #6F2DA8；光标仍为中国红。 */
     private static final int SOURCE_PURPLE = 0xFF6F2DA8;
     /**
      * Copy-mode paper pink (v0.8.0): the reader's own #FFCDCC is a saturated coral pink that
@@ -1320,21 +1320,19 @@ final class CopyOverlay extends FrameLayout {
         caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
-    /** Source text being copied: full "韵味紫" #7B2CBF (wrong input / caret keep China red). */
+    /** v0.9.0: source text to copy = the error red (formerly the wrong-input red) #E60012. */
     private Paint paintOriginal(Object style) {
         Paint paint = basePaint(style);
-        paint.setColor(SOURCE_PURPLE);
+        paint.setColor(CHINA_RED);
         paint.setAlpha(255);
         return paint;
     }
 
-    /** Correct input keeps the reader's ink color at full strength; a wrong character turns China red. */
+    /** v0.9.0: correctly copied glyph = #E60012; wrong glyph = grape purple #6F2DA8. */
     private Paint paintTyped(Object style, boolean wrong) {
         Paint paint = basePaint(style);
-        if (wrong) {
-            paint.setColor(CHINA_RED);
-            paint.setAlpha(255);
-        }
+        paint.setColor(wrong ? SOURCE_PURPLE : CHINA_RED);
+        paint.setAlpha(255);
         return paint;
     }
 
