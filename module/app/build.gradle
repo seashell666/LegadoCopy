@@ -10,8 +10,8 @@ android {
         applicationId 'com.seashell.legadocopy'
         minSdk 26
         targetSdk 34
-        versionCode 20
-        versionName "0.10.0-cand"
+        versionCode 22
+        versionName "0.10.1"
         resourceConfigurations += ['zh']
     }
 

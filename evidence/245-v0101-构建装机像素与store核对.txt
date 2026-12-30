@@ -1,0 +1,55 @@
+抄书证道 v0.10.1（versionCode 22）构建 / 装机 / 像素 / store 核对
+时间：2026-12-31（Asia/Shanghai）
+设备：小米 11，序列号 f2cf833f，1440×3200，Android 13 / MIUI 14
+目标：io.github.autsunset.legadovox（Legado Vox 1.4.0），uid 10337
+
+一、APK
+路径：copy-mode\module\app\build\outputs\apk\release\app-release.apk
+大小：214747 字节
+MD5：2E15C7434B86253BD4F549F82A821F0A
+SHA256：1E636365A82FF8CE97359E712AA8880EDACD0D60FDA40E46DC992ECB17900A6D
+versionCode：22
+versionName：0.10.1
+装机 lastUpdateTime：2026-12-31 05:41:35
+
+二、v0.10.0 定稿（候选4 余烬·深赤 #B3342A 写死，删除 red_style 预览）
+f3-clean.png 精确像素（1440×3200=4,608,000）：
+- 荔枝雾粉 #F8E3E6：4,524,167（98.17%）
+- 余烬·深赤 #B3342A：57,176（1.24%）
+- 葡萄紫 #6F2DA8：5,289（0.11%）
+- 原墨 (75,69,69)：2,464（0.05%）
+- 中国红 #E60012 精确像素：0（光标为细线 + 呼吸半透明 / 抗锯齿；不能按 0 判断无光标）
+真机行为：原文下一个待抄「正」= 葡萄紫，其余原文与抄对 = 余烬·深赤；抄错字回原墨。
+
+三、v0.10.0 旧缺陷（f4-wrong-a.png）
+输入错字 a 后：抄错 a = 原墨 (75,69,69) 5,043px；原文「正」仍保留候选红（该槽已抄错却未回墨），「在」= 葡萄紫 5,653px；#B3342A 56,812px。
+→ v0.10.1 修复点：drawLinePair() 计算 wrongSlot；原文隐藏条件加 !wrongSlot；paintOriginal(style, nextTarget, wrongSlot) 优先级 nextTarget → 葡萄紫 / wrongSlot → basePaint 原墨 / 其余 → 余烬·深赤 #B3342A。
+
+四、v0.10.1 修复实测（g1-clean.png，错字 a 保持输入后）
+精确像素：
+- 荔枝雾粉 #F8E3E6：4,510,924
+- 余烬·深赤 #B3342A：50,083
+- 葡萄紫 #6F2DA8：5,653
+- 原墨 (75,69,69)：11,772（抄错 a + 同槽原文「正」；较 f4 的 5,043 约 +6,729 = 「正」字形像素）
+- 中国红 #E60012 精确像素：0（细线 + 呼吸）
+局部区域（原行 y1620–1900）：
+- 原墨 bbox (1060,1653)-(1191,1772)，5,289px → 「正」回原墨
+- 葡萄紫 bbox (1225,1641)-(1359,1780)，5,653px → 「在」仍为下一字
+- 该区域无余烬红
+真机可见：上排「正」= 墨黑、「在」= 葡萄紫；下排「那只河蟹」= 余烬·深赤、抄错「a」= 墨黑、光标 = 细线中国红。
+再输入 a 后行推进到下一行（g2-wrong-a.png）；退出回到阅读页（g3-end-reader.png）。
+
+五、store 数据安全（当前读取设备）
+测前真实备份：copy-mode\v010final\store-before\store-before.tar
+当前设备 /data/data/io.github.autsunset.legadovox/files/legado_copy/ 4 个 JSON：
+- 2d22b5898249caec828e81f6ff07a4f9d75b71094ecc1c47e4e96621f9a873ee.json（55B）  md5 9c394db1fa94995e77bd148f7f78a41a
+- 3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json（11468B） md5 45bc16fdef3539729c4fdd27b72ced9d（text 内容「那只河蟹」）
+- d8a709d1d08e482e22ebf135033a0c77c2891d68011f0e26d10018a535c3b0f7.json（52B）  md5 1e0c139ec47b192a2d54f7446c882128
+- f7bbf84f1caf1a67d44c226aad1a5a4f4dca97f1335212cb0ca13e119e7b893c.json（55B）  md5 6976ac3db7c60cfc35c8834c1fbc4b3c
+4 项 md5 与真备份逐项一致。
+当前状态：Vox 进程不存在（ps 无 legadovox），前台为 com.miui.home/.launcher.Launcher；设备退回桌面，非抄书态。
+
+六、色彩系统（README 顶部 hero）
+素材：assets\palette-card-v2.jpg（2560×1600，1,485,888B）
+五色定稿：余烬·深赤 #B3342A（原文 / 抄对）/ 荔枝雾粉 #F8E3E6（底纸）/ 葡萄紫 #6F2DA8（下一个待抄原文）/ 中国红 #E60012（呼吸光标，仅细线）/ 松烟·墨 #4B4545（抄错字与同槽原文，阅读器原墨实测主色）。
+生成脚本：copy-mode\v010final\make_palette_v2.py。
