@@ -688,3 +688,16 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 - `versionCode 13` / `0.8.1`；APK 211279 字节，sha256 `acd978f3…`；真机 lastUpdateTime 02:58:41。
 - 贝壳 store 已还原 `58b32626…`（= v080\store-user-now.json，她 02:31 进度，未变）；本轮临时文件已清理。
 - 遗留未变：重启自启/重启后模块失效根因未解（守护只记录）、删字恢复原文/整页原文全消失未单独回归、静止 CPU 20fps≈11–16% 未归零、标点宽松、中文整句脚本回归未做；新增单次中文整句 commit 待真机确认、夜间/EInk 底色未改。
+
+## 24. 第十二轮：【清空抄书记录】按钮进入抄书 3 秒内渐隐（2026-12-31，v0.8.2）
+
+完整记录见 **`docs\验证报告-第十二轮-20261231.md`**，证据 `evidence\172`–`181`。
+
+- 需求：进入抄书状态后，右上角【清空抄书记录】按钮在 3 秒内逐渐淡化消失（只改这一处）。
+- 实现（`CopyOverlay.java`）：`CLEAR_BUTTON_FADE_MS = 3000L`；`onAttachedToWindow()` 调 `startClearButtonFade()`：取消旧动画 → 设为 `VISIBLE`、`alpha=1` → `animate().alpha(0f).setDuration(3000ms).setInterpolator(LinearInterpolator)` → 结束 `setVisibility(GONE)`；开始/结束写日志。`close()` 取消动画。
+- 真机（0.8.2 / versionCode 14；APK 211751B，sha256 `f0ba0653…`；lastUpdateTime 03:14:11）：
+  - 日志 `03:17:14.548 clear button fade start` → `03:17:17.547 clear button faded out and hidden`，实测 2999ms。
+  - 5 帧截图按钮区域色差归一 `1.000 / 0.725 / 0.451 / 0.169 / 0.000`（约 0.2 / 1.0 / 1.8 / 2.5 / 3.3s），第 5 帧按钮完全消失只剩粉底（evidence 172–177）。
+  - 淡出后点原按钮位置不拦截、不弹清空弹窗；退出再进重新显示并重新计 3 秒（evidence 179）。
+  - 测后退出抄书、paper tint 恢复；贝壳真实进度 store md5 仍为 `58b32626…`，未改动。
+- 四款「青春粉」并列对比图 `v081\compare-bg-4-v081.png` 用上传地址重新交付（上一轮卡片未展示）；候选仍等贝壳 4 选 1。

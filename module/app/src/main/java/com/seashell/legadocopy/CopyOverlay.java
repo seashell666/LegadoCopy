@@ -25,6 +25,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.animation.LinearInterpolator;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -67,6 +68,8 @@ final class CopyOverlay extends FrameLayout {
      * per 2.0s breath still look smooth for a soft fade.
      */
     private static final long CURSOR_FRAME_MS = 50L;
+    /** 「清空抄书记录」按钮进入抄书状态后逐渐淡出的时长：3 秒内 alpha 1 → 0 后隐藏。 */
+    private static final long CLEAR_BUTTON_FADE_MS = 3000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -270,6 +273,26 @@ final class CopyOverlay extends FrameLayout {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         requestApplyInsets();
+        startClearButtonFade();
+    }
+
+    /** 进入抄书状态（overlay 挂到窗口）后，「清空抄书记录」在 3 秒内线性淡化至不可见。 */
+    private void startClearButtonFade() {
+        if (clearButton == null) return;
+        clearButton.animate().cancel();
+        clearButton.setVisibility(VISIBLE);
+        clearButton.setAlpha(1f);
+        CopyModule.log("clear button fade start, duration=" + CLEAR_BUTTON_FADE_MS + "ms");
+        clearButton.animate()
+                .alpha(0f)
+                .setDuration(CLEAR_BUTTON_FADE_MS)
+                .setInterpolator(new LinearInterpolator())
+                .withEndAction(() -> {
+                    if (clearButton == null) return;
+                    clearButton.setVisibility(GONE);
+                    CopyModule.log("clear button faded out and hidden");
+                })
+                .start();
     }
 
     private void relayoutForKeyboard() {
@@ -890,6 +913,7 @@ final class CopyOverlay extends FrameLayout {
     void close() {
         if (closed) return;
         closed = true;
+        if (clearButton != null) clearButton.animate().cancel();
         if (caretView != null) caretView.stop();
         store.saveNow();
         hideKeyboard();

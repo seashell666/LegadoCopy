@@ -1,0 +1,9 @@
+v0.8.2 / versionCode 14
+APK：copy-mode\module\app\build\outputs\apk\release\app-release.apk
+大小：211751 bytes
+sha256：f0ba0653acabc14744d5aabbd0acd20c8b2831fa46652fa9177ffe5793a65156
+真机 dumpsys package com.seashell.legadocopy：
+  versionCode=14 minSdk=26 targetSdk=34
+  versionName=0.8.2
+  lastUpdateTime=2026-12-31 03:14:11
+测后设备 store md5：58b326266987624c5c53ec967cad94ce（与测前一致，= v080\store-user-now.json）

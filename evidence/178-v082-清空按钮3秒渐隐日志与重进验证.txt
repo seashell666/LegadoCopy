@@ -1,0 +1,34 @@
+设备：小米11 f2cf833f；模块 v0.8.2 / versionCode 14（APK 211751 字节，sha256 f0ba0653acabc14744d5aabbd0acd20c8b2831fa46652fa9177ffe5793a65156）。
+测试数据：贝壳真实进度 store md5 58b326266987624c5c53ec967cad94ce（只进入/退出抄书，未输入任何字）。
+
+一、进入抄书日志（logcat -d -v time，PID 25290）：
+12-31 03:17:14.541 I/LegadoCopy(25290): paper tint: reader bgType 0 -> 0, bgStr #27ff8888 -> #FFE2EA
+12-31 03:17:14.542 I/LegadoCopy(25290): paper tint: style config rebuilt (tint)
+12-31 03:17:14.543 I/LegadoCopy(25290): active line required=8, review=false, text=空中褪去，太阳跃
+12-31 03:17:14.548 I/LegadoCopy(25290): clear button fade start, duration=3000ms
+12-31 03:17:14.549 I/LegadoCopy(25290): copy mode entered
+12-31 03:17:17.547 I/LegadoCopy(25290): clear button faded out and hidden
+→ fade start 14.548 → faded out and hidden 17.547，实测 2999ms。
+
+二、5 帧设备原图（screencap raw，转 PNG；时刻为组合键命令返回后的毫秒）：
+fade1 ~173ms / fade2 948ms / fade3 1724ms / fade4 2531ms / fade5 3342ms
+按钮区域 (1100,165)-(1440,245) 相对底色 #FFE2EA 的平均色差（对 fade1 归一）：
+  fade1 20.78 → 1.000
+  fade2 15.07 → 0.725
+  fade3  9.37 → 0.451
+  fade4  3.51 → 0.169
+  fade5  0.00 → 0.000
+→ 按钮整体不透明度近似线性：1.00 → 0.73 → 0.45 → 0.17 → 0（符合 3000ms LinearInterpolator）；fade1-4 可见，fade5 已完全消失，仅剩粉色底。
+证据图：172（~0.2s）、173（~1s）、174（~1.8s）、175（~2.5s）、176（~3.3s 已消失）、177（顶部放大五帧拼条）。
+
+三、淡出后点原按钮位置 (1275,205)：
+先 logcat -c，再 input tap 1275 205；logcat 无 "overlay touch on clear button"、无 "clear button clicked"、无清空确认弹窗 → 按钮 GONE 后不再拦截触摸。
+
+四、退出 → 再进入（每次进入重新开始 3 秒计时）：
+12-31 03:18:00.938 I/LegadoCopy(25290): paper tint restored: bgType 0, bgStr #27ff8888
+12-31 03:18:00.940 I/LegadoCopy(25290): copy mode exited
+12-31 03:18:02.223 I/LegadoCopy(25290): clear button fade start, duration=3000ms
+12-31 03:18:02.223 I/LegadoCopy(25290): copy mode entered
+重进约 0.5s 时截图（179）按钮恢复完整显示；日志显示重新 fade start。
+
+五、测后状态：再次退出抄书（03:18:13.307 paper tint restored / 03:18:13.308 copy mode exited）；store md5 仍为 58b326266987624c5c53ec967cad94ce，未改动。
