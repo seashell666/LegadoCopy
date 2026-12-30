@@ -701,3 +701,16 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
   - 淡出后点原按钮位置不拦截、不弹清空弹窗；退出再进重新显示并重新计 3 秒（evidence 179）。
   - 测后退出抄书、paper tint 恢复；贝壳真实进度 store md5 仍为 `58b32626…`，未改动。
 - 四款「青春粉」并列对比图 `v081\compare-bg-4-v081.png` 用上传地址重新交付（上一轮卡片未展示）；候选仍等贝壳 4 选 1。
+
+## 25. 第十三轮：清空按钮改为「保持 2.7 秒 → 0.3 秒快速淡出」（2026-12-31，v0.8.3）
+
+完整记录见 **`docs\验证报告-第十三轮-20261231.md`**，证据 `evidence\182`–`190`。
+
+- 需求：3 秒线性淡化太明显；改为进入抄书后完整保持 2.7 秒，再在 0.3 秒内迅速淡出消失。
+- 实现（`CopyOverlay.java`）：`CLEAR_BUTTON_HOLD_MS=2700L`、`CLEAR_BUTTON_FADE_MS=300L`；`startClearButtonFade()` 用 `MAIN.postDelayed(clearButtonFadeOut, 2700L)` 等 2.7 秒，`runClearButtonFadeOut()` 用 300ms `LinearInterpolator` 动画淡到 alpha 0 后置 `GONE`；`close()` 移除延迟回调并取消动画。
+- 真机（0.8.3 / versionCode 15；APK 211983B，sha256 `eb3e290d…`；lastUpdateTime 03:26:58）：
+  - 日志 `03:27:41.051 clear button fade scheduled: hold=2700ms, fade=300ms` → `03:27:43.762 clear button quick fade start, duration=300ms`（+2711ms）→ `03:27:44.093 clear button faded out and hidden`（快淡段 331ms，含末帧回调）。
+  - 7 帧 raw 截图按钮区色差归一 `1.000 / 1.000 / 1.000 / 1.000 / 0.718 / 0.168 / 0.000`：保持期完全不变，只在 300ms 过渡两帧后消失（evidence 182–187）。
+  - 淡出后点原位置不拦截不弹窗；退出抄书 paper tint 恢复。
+  - 本轮测试用贝壳当前进度 store md5 `102fc1ee…`（10558B，测前备份 `v083\store-before.json`），测后 md5 一致未改动。
+- 附带设计结论（待贝壳定候选）：久看不累选候选三 荔枝雾粉 `#F8E3E6`（彩度比候选一低 31%、更中性少蓝调；亮度/对比差异很小）。

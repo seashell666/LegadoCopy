@@ -68,8 +68,9 @@ final class CopyOverlay extends FrameLayout {
      * per 2.0s breath still look smooth for a soft fade.
      */
     private static final long CURSOR_FRAME_MS = 50L;
-    /** 「清空抄书记录」按钮进入抄书状态后逐渐淡出的时长：3 秒内 alpha 1 → 0 后隐藏。 */
-    private static final long CLEAR_BUTTON_FADE_MS = 3000L;
+    /** 「清空抄书记录」按钮：进入抄书后先完整显示 2.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
+    private static final long CLEAR_BUTTON_HOLD_MS = 2700L;
+    private static final long CLEAR_BUTTON_FADE_MS = 300L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -108,6 +109,7 @@ final class CopyOverlay extends FrameLayout {
     private int statusBarTop;
     private TextView clearButton;
     private CaretView caretView;
+    private final Runnable clearButtonFadeOut = this::runClearButtonFadeOut;
 
     CopyOverlay(Activity activity, Object controller, Object pageWindow, Object background) {
         super(activity);
@@ -276,13 +278,21 @@ final class CopyOverlay extends FrameLayout {
         startClearButtonFade();
     }
 
-    /** 进入抄书状态（overlay 挂到窗口）后，「清空抄书记录」在 3 秒内线性淡化至不可见。 */
+    /** 进入抄书状态后：按钮保持完整显示 2.7 秒，再用 0.3 秒快速淡出并隐藏。 */
     private void startClearButtonFade() {
         if (clearButton == null) return;
+        MAIN.removeCallbacks(clearButtonFadeOut);
         clearButton.animate().cancel();
         clearButton.setVisibility(VISIBLE);
         clearButton.setAlpha(1f);
-        CopyModule.log("clear button fade start, duration=" + CLEAR_BUTTON_FADE_MS + "ms");
+        CopyModule.log("clear button fade scheduled: hold=" + CLEAR_BUTTON_HOLD_MS
+                + "ms, fade=" + CLEAR_BUTTON_FADE_MS + "ms");
+        MAIN.postDelayed(clearButtonFadeOut, CLEAR_BUTTON_HOLD_MS);
+    }
+
+    private void runClearButtonFadeOut() {
+        if (closed || clearButton == null) return;
+        CopyModule.log("clear button quick fade start, duration=" + CLEAR_BUTTON_FADE_MS + "ms");
         clearButton.animate()
                 .alpha(0f)
                 .setDuration(CLEAR_BUTTON_FADE_MS)
@@ -913,6 +923,7 @@ final class CopyOverlay extends FrameLayout {
     void close() {
         if (closed) return;
         closed = true;
+        MAIN.removeCallbacks(clearButtonFadeOut);
         if (clearButton != null) clearButton.animate().cancel();
         if (caretView != null) caretView.stop();
         store.saveNow();

@@ -1,0 +1,26 @@
+设备：小米11 f2cf833f；模块 v0.8.3 / versionCode 15（APK 211983 字节，sha256 eb3e290daae79cc77ec50df8b145cfea7811fccb35e6470d5fbf794c8f87a80f）。
+测试数据：贝壳当前进度 store md5 102fc1ee7a1d842dede871db8958e46a（10558 字节；测前已备份 v083\store-before.json）。只进入/退出抄书，未输入任何字。
+
+一、进入抄书日志（logcat -d -v time，PID 8938）：
+12-31 03:27:41.042 I/LegadoCopy( 8938): active line required=8, review=true, text=出树梢，暖暖的晨
+12-31 03:27:41.051 I/LegadoCopy( 8938): clear button fade scheduled: hold=2700ms, fade=300ms
+12-31 03:27:41.051 I/LegadoCopy( 8938): copy mode entered
+12-31 03:27:43.762 I/LegadoCopy( 8938): clear button quick fade start, duration=300ms
+12-31 03:27:44.093 I/LegadoCopy( 8938): clear button faded out and hidden
+→ scheduled 41.051 → quick fade start 43.762，间隔 2711ms（保持 2.7 秒完整显示）；
+→ quick fade start 43.762 → hidden 44.093，331ms（动画 duration 设定 300ms，含末帧回调 1 帧 ~31ms）。
+
+二、7 帧设备原图（screencap raw 转 PNG；combo 返回后立即抓帧 0，再 sleep 1.9s 后背靠背抓帧 1–6，每帧约 0.2–0.25s）：
+按钮区域 (1100,165)-(1440,245) 相对底色 #FFE2EA 的平均色差：
+  frame0 22.20 → 1.000  (~0.2s)
+  frame1 22.20 → 1.000  (保持期)
+  frame2 22.20 → 1.000  (保持期)
+  frame3 22.20 → 1.000  (保持期，快淡前)
+  frame4 15.94 → 0.718  (进入 300ms 快淡)
+  frame5  3.74 → 0.168  (快淡末段)
+  frame6  0.00 → 0.000  (完全消失，只剩粉色底)
+→ 前 4 帧完整不变（2.7s 保持期内），随后约 0.3s 内 0.718 → 0.168 → 0（仅 2 帧过渡，不再有 3 秒慢淡化）。证据图 182–187。
+
+三、淡出后点原按钮位置 (1275,205)：logcat 无 clear-button / copy mode 记录，无弹窗 → 不拦截触摸。
+
+四、退出：03:28:19.798 paper tint restored: bgType 0, bgStr #27ff8888；03:28:19.800 copy mode exited；store md5 仍为 102fc1ee7a1d842dede871db8958e46a，未改动。

@@ -1,0 +1,9 @@
+v0.8.3 / versionCode 15
+APK：copy-mode\module\app\build\outputs\apk\release\app-release.apk
+大小：211983 bytes
+sha256：eb3e290daae79cc77ec50df8b145cfea7811fccb35e6470d5fbf794c8f87a80f
+真机 dumpsys package com.seashell.legadocopy：
+  versionCode=15 minSdk=26 targetSdk=34
+  versionName=0.8.3
+  lastUpdateTime=2026-12-31 03:26:58
+测前/测后设备 store md5：102fc1ee7a1d842dede871db8958e46a（一致，未改动；贝壳当前进度已备份 v083\store-before.json，10558B）
