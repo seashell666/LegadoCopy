@@ -1,0 +1,60 @@
+1T02:11:14.019    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC performEditorAction=5
+1T02:11:14.019    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: manual next line
+1T02:11:14.019    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=7, review=false, text=曦撒在河面上。
+1T02:11:20.671    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:11:20.671    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:11:22.465    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC commitText length=1
+1T02:11:22.466    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: line overflow: kept=8, carry=1
+1T02:11:24.040    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC commitText length=2
+1T02:11:24.041    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: line overflow: kept=8, carry=2
+1T02:11:49.595    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC performEditorAction=5
+1T02:11:49.595    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: manual next line
+1T02:11:49.596    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=7, review=false, text=曦撒在河面上。
+1T02:11:52.750    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:11:52.751    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:11:58.797    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC performEditorAction=5
+1T02:11:58.797    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: manual next line
+1T02:11:58.797    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=7, review=false, text=曦撒在河面上。
+1T02:12:00.409    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:00.410    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:12:02.931    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:02.931    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:03.155    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:03.155    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:03.325    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:03.325    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:03.526    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:03.526    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:03.689    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:03.689    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:03.949    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:03.949    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:04.175    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:04.175    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:04.391    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:04.391    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:04.591    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:04.591    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=空中褪去，太阳跃
+1T02:12:04.808    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:04.808    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:04.984    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:04.984    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:05.219    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:05.220    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:12:05.473    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/0
+1T02:12:05.473    10337: 32411: 32411 I/VectorLegacyBridge ] LegadoCopy: IME IC sendKeyEvent=KEYCODE_DEL/1
+1T02:16:16.763    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=2,2,2,2
+1T02:16:16.763    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:16:16.947    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+1T02:16:16.947    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:16:28.634    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: full line extra input -> advance, dropped 1 char(s)
+1T02:16:28.637    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=7, review=false, text=曦撒在河面上。
+1T02:16:47.589    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+1T02:16:48.312    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: full line extra input -> advance, dropped 1 char(s)
+1T02:16:48.317    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=7, review=false, text=曦撒在河面上。
+1T02:16:49.450    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: manual next line
+1T02:16:49.450    10337: 16698: 16698 I/VectorLegacyBridge ] LegadoCopy: active line required=5, review=false, text=　　“好快。”
+1T02:17:07.539    10337: 19267: 19267 I/VectorLegacyBridge ] LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=2,2,2,2
+1T02:17:07.539    10337: 19267: 19267 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+1T02:17:07.716    10337: 19267: 19267 I/VectorLegacyBridge ] LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+1T02:17:07.716    10337: 19267: 19267 I/VectorLegacyBridge ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃

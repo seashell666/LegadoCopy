@@ -612,6 +612,11 @@ final class CopyOverlay extends FrameLayout {
         boolean composing = isComposing();
         String value = editable.toString();
         int required = activeLine.requiredCount();
+        // Was the line already full before this edit? (e.g. we came back to a finished, wrong
+        // line in review mode and the user keeps typing at the tail to move on.)
+        int lengthBefore = editable.length() - lastEditCount + lastEditBefore;
+        boolean wasFullBefore = lengthBefore >= required;
+        boolean advanceByExtra = false;
         String overflow = "";
         boolean overflowAtTail = false;
         if (!composing && graphemeCount(value) > required) {
@@ -639,17 +644,26 @@ final class CopyOverlay extends FrameLayout {
         if (composing) return;
 
         if (!overflow.isEmpty() && overflowAtTail) {
-            // IMEs often commit a whole phrase (candidate + punctuation) in one call.
-            // Anything past this line's last slot is carried to the next line instead
-            // of being silently truncated.
-            pendingOverflow = pendingOverflow + overflow;
-            CopyModule.log("line overflow: kept=" + required + ", carry=" + overflow.length());
+            if (wasFullBefore) {
+                // A finished line (even one with mistakes, re-entered via backspace) only
+                // gets extra input when the user wants to move on: treat it like "next",
+                // drop the surplus symbol instead of carrying it into the next line.
+                advanceByExtra = true;
+                pendingOverflow = "";
+                CopyModule.log("full line extra input -> advance, dropped " + overflow.length() + " char(s)");
+            } else {
+                // IMEs often commit a whole phrase (candidate + punctuation) in one call.
+                // Anything past this line's last slot is carried to the next line instead
+                // of being silently truncated.
+                pendingOverflow = pendingOverflow + overflow;
+                CopyModule.log("line overflow: kept=" + required + ", carry=" + overflow.length());
+            }
         } else if (!overflow.isEmpty()) {
             CopyModule.log("mid-line insert dropped displaced tail " + overflow.length() + " char(s)");
             pendingOverflow = "";
         }
         if (isFull(activeLine) && !advancePosted) {
-            if (!reviewMode || isAllCorrect(activeLine)) {
+            if (!reviewMode || isAllCorrect(activeLine) || advanceByExtra) {
                 advancePosted = true;
                 final int requestId = ++advanceRequestId;
                 MAIN.post(() -> {

@@ -626,3 +626,35 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 - `versionCode 10` / `0.6.0`；APK 209931 字节，sha256 `072bd9ed…`；真机 lastUpdateTime 02:04:29。
 - 贝壳 01:57 亲手抄写使 store 变为 `59587d9e…`（第1行满、第2行「出树梢 暖暖的晨」满，lastLineKey 0:1427:832ae0e5）；本轮全程只读未改。
 - 遗留未变：删字恢复原文/整页原文全消失待真机单独验证；重启自启、重启后模块失效根因未解；标点宽松规则；中文整句脚本回归未做。
+
+## 22. 第十轮：修「满行带错字的行被退格回到后再输入不前进」+ 四候选并列对比图（2026-12-31，v0.7.0）
+
+完整记录见 **`docs\验证报告-第十轮-20261231.md`**，证据 `evidence\149`–`156`。
+
+### 22.1 现象与日志
+- 贝壳：打完「暖暖的晨」后按空格/回车/其他符号都进不了下一行，只有键盘「继续」可以；退格或输其他符号也不进。
+- 日志（证据 152 前半段）：`performEditorAction=5`（继续）→ `manual next line` → 行3「曦撒在河面上。」；空行3 按退格 → 回到行2 `required=8, review=true, text=出树梢，暖暖的晨`；之后 `commitText length=1/2` 只有 `line overflow: kept=8, carry=1/2`，无 active line 变化 → 卡住。
+
+### 22.2 根因
+`onEditorTextChanged` 末尾：`isFull && !reviewMode || isAllCorrect` 才 `advanceLine`，否则 `pendingOverflow=""` 吞掉。退格回上一行（`previousLine` → `setActiveLine(prev,true)`）、自动前进落到满行（`advanceLine` → `isFull(next)`）、重启恢复（`setPageWindow` 第439行 → `isFull(target)`）都会 `review=true`；第2行满 8 格但空格≠逗号 → `review=true` 且 `isAllCorrect=false` → 输入全被吞，只剩 `manualNextLine`（「继续」/回车）能进。
+
+### 22.3 修复（`CopyOverlay.onEditorTextChanged`，只改判据）
+- 溢出删除前先记 `lengthBefore = editable.length() - lastEditCount + lastEditBefore`、`wasFullBefore = lengthBefore >= required`。
+- 溢出在行尾且 `wasFullBefore` → `advanceByExtra = true`、`pendingOverflow=""`、日志 `full line extra input -> advance, dropped N char(s)`；多余 1 字丢弃，不 carry 到下一行。
+- 自动前进条件扩为 `(!reviewMode || isAllCorrect(activeLine) || advanceByExtra)` → `advanceLine("")`。
+- 非满行整句溢出 carry、行中插字丢尾、`manualNextLine` 路径不变。
+
+### 22.4 真机验证（02:15–02:17）
+- 夹具还原 01:57 进度：进抄书 `active line required=8, review=true, text=出树梢，暖暖的晨`（证据 150）。
+- 按空格 → `full line extra input -> advance, dropped 1 char(s)` → `active line required=7, review=false, text=曦撒在河面上。`（证据 151 截图已到下一行）；store 行2 未多出空格，`lastLineKey` 变 `0:1435:e012a8c3`。
+- 退格回行2 → `review=true` → 输符号 `x` → 同样 `full line extra input -> advance, dropped 1 char(s)` → 行3。
+- 回车 `keyevent 66` → `manual next line` → `active line required=5, review=false, text=　　“好快。”`。
+- 还原贝壳 store（md5 `8bd4859d…`），重启进抄书 md5 不变，截图 155 与她的进度一致。
+
+### 22.5 四候选并列对比图（证据 149）
+`v070\compare-purple-4.png`（2338×1308）：横排 4 栏，每栏色块+候选号+名字+色号+（候选1）「我的首选」+同页裁切+理由；底部四块纯色平铺。四候选：紫罗兰 `#7B2CBF`（当前装机/我的首选）、皇家紫 `#6A0DAD`、葡萄紫 `#6F2DA8`、紫藤 `#9B59B6`。等贝壳 4 选 1。
+
+### 22.6 版本/收尾
+- `versionCode 11` / `0.7.0`；APK 210035 字节，sha256 `ad97ef46…`；真机 lastUpdateTime 02:15:44。
+- 贝壳 02:12:05 自己删改后 store `8bd4859d…`（第1行「空中退去」4字、第2行空、lastLineKey 0:1419:640c0a12）；测试用夹具来自 01:57 状态，测完原样还原并核对 md5。
+- 遗留未变：删字恢复原文/整页原文全消失待真机单独验证；重启自启、重启后模块失效根因未解；标点宽松规则；中文整句脚本回归未做。

@@ -1,0 +1,13 @@
+v0.7.0 版本与装机核对（2026-12-31 02:14–02:18，小米 11 / f2cf833f / 1440×3200）
+- 目标：修「满行（带错字）退格回到该行后再按空格/回车/其他符号不前进，只有『继续』能进下一行」。
+- build.gradle: versionCode 11 / versionName "0.7.0"；包名 com.seashell.legadocopy 不变；原文色仍为韵味紫候选1 #7B2CBF（等贝壳从并列图选），呼吸 2.0s 未改。
+- 源码改动（CopyOverlay.onEditorTextChanged）：
+    新增 lengthBefore = editable.length() - lastEditCount + lastEditBefore；wasFullBefore = lengthBefore >= required；
+    新增 advanceByExtra = (wasFullBefore && overflowAtTail && overflow 非空)：
+      满行（含 review 态、带错字）再在行尾输入任意字符/短语溢出时 → 丢弃多余 1 字（不 carry 到下一行），并自动 advanceLine("")；
+      非满行时的 phrase overflow carry 原逻辑不变；行中补字丢尾部原逻辑不变。
+    自动前进条件从 (!reviewMode || isAllCorrect(activeLine)) 扩为 (!reviewMode || isAllCorrect(activeLine) || advanceByExtra)。
+- APK: 210035 字节，sha256 ad97ef463cd0651c70215d57ed4ea1d70c6e8f78b2c4495d8eafb6481cff949b
+- 真机 dumpsys package com.seashell.legadocopy: versionCode=11 versionName=0.7.0 lastUpdateTime=2026-12-31 02:15:44
+- 验证流程：pm install -r → am force-stop → monkey 启动 → 书架点《玄鉴仙族》→ 截屏组合键进抄书 → adb input text / keyevent → logcat 模块日志 + screencap。
+- 清理：/data/local/tmp/{x.apk,store-test.json,store_after.json,store_now.json,store-user-now.json} 已删。
