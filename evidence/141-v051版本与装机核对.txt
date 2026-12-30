@@ -1,0 +1,10 @@
+v0.5.1 版本与装机核对（2026-12-31 01:50–01:52）
+- build.gradle: versionCode 9 / versionName "0.5.1"；新增常量 SOURCE_PINK = 0xFFEF21A7 只用于 paintOriginal；CHINA_RED(0xFFE60012) 仍用于错字 paintTyped 与光标 CaretView。
+- APK: 209931 字节，sha256 182a19b0ccf4297f51ece513211a0c5624848b64bf3e7215c28948658f27c822
+- 真机 dumpsys package com.seashell.legadocopy:
+    versionCode=9 minSdk=26 targetSdk=34
+    versionName=0.5.1
+    lastUpdateTime=2026-12-31 01:50:38
+- 验证：启动 Legado → 书架点《玄鉴仙族》→ 截屏组合键进抄书 → 截图 b1-v051-copymode.png（证据 139）。
+- 测试全程只读：未派发输入/删除；store md5 e5f0ddc844c219647adde8be06280337 与安装前一致。
+- 收尾：删 /data/local/tmp/x.apk；前台还给 com.yunx.app；Legado 保持抄书模式；守护 legadocopy_watch 心跳正常（01:50:50 legado 刚从 14010 换为重启后的新 pid，下一拍自动更新）。

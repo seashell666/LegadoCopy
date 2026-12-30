@@ -46,7 +46,8 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Source text to be copied is full China red; correct input keeps reader ink (black), wrong input is China red; so is the caret. */
+    /** Source text to be copied: purple-pink #EF21A7 (trying an alternate to China red); wrong input and the caret stay China red, correct input keeps reader ink. */
+    private static final int SOURCE_PINK = 0xFFEF21A7;
     /** Soft "breathing" caret: full cycle length in milliseconds. */
     private static final long CURSOR_BREATH_MS = 1200L;
     /**
@@ -1210,10 +1211,10 @@ final class CopyOverlay extends FrameLayout {
         caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
-    /** Source text being copied: full China red (same red wrong input used to turn). */
+    /** Source text being copied: full #EF21A7 (wrong input / caret keep China red). */
     private Paint paintOriginal(Object style) {
         Paint paint = basePaint(style);
-        paint.setColor(CHINA_RED);
+        paint.setColor(SOURCE_PINK);
         paint.setAlpha(255);
         return paint;
     }
