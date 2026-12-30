@@ -1,0 +1,100 @@
+=== T1 baseline ===
+incidents=0
+1798645272 2026-12-30 23:41:13 up=10808s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=0 cb=0 [baseline]
+=== T2 modflag added ===
+20261230-234113-modflag
+2026-12-30 23:41:13 baseline: dis=0 vector=2142 cb=0
+2026-12-30 23:41:13 MODFLAG changed added=' B:disable' removed=''
+2026-12-30 23:41:14 INCIDENT modflag -> /data/local/tmp/wtest/incidents/20261230-234113-modflag (模块目录新增 disable/remove 标记： B:disable（疑似模块被关闭/自动禁用）)
+=== T3 boot detected (fake old bootid) ===
+20261230-234113-modflag
+20261230-234115-boot
+1798645274 2026-12-30 23:41:15 boot_id=f3b2c43b-a218-4115-907a-2fafaac408d8 bootreason=reboot,userrequested prev_boot=old-boot-id dis=1
+=== T4 vector down x2 ===
+20261230-234113-modflag
+20261230-234115-boot
+20261230-234116-vector-down
+2026-12-30 23:41:14 INCIDENT modflag -> /data/local/tmp/wtest/incidents/20261230-234113-modflag (模块目录新增 disable/remove 标记： B:disable（疑似模块被关闭/自动禁用）)
+2026-12-30 23:41:16 INCIDENT boot -> /data/local/tmp/wtest/incidents/20261230-234115-boot (检测到设备重启：boot_id old-boot-id -> f3b2c43b-a218-4115-907a-2fafaac408d8；启动原因 reboot,userrequested；带 disable/remove 标记的模块 1 个)
+2026-12-30 23:41:17 INCIDENT vector-down -> /data/local/tmp/wtest/incidents/20261230-234116-vector-down (连续两次巡检看不到 vectord / lspd 进程：Vector 守护进程掉线)
+=== T5 expired: start refused / boot refused ===
+EXPIRED: 7-day lifetime is over (2026-12-30 23:41:17). Script stays on disk, not running.
+To start a fresh 7-day window run: sh /data/adb/legadocopy_watch/watch.sh renew
+start rc=1
+boot rc=0
+2026-12-30 23:41:18 boot: EXPIRED -> not starting
+wtest2 state: expired 
+=== T6 runtime expiry: tick=2s, expires in ~3s ===
+started pid=24599  expires 2026-12-30 23:41:21
+== legadocopy_watch (/data/local/tmp/wtest3) ==
+started_at : 2026-12-23 23:41:21
+expires_at : 2026-12-30 23:41:21  (left -6s)
+daemon     : EXPIRED (files stay, not running)
+latest hb  : 1798645278 2026-12-30 23:41:19 up=10814s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0 [baseline]
+incidents  : 0 份
+2026-12-30 23:41:18 daemon start pid=24599 tick=2s expire=2026-12-30 23:41:21
+2026-12-30 23:41:19 baseline: dis=7 vector=2142 cb=0
+2026-12-30 23:41:21 EXPIRED: 7-day lifetime over, stop running (files stay)
+2026-12-30 23:41:21 daemon exit
+=== T7 snapshot content (latest incident in wtest) ===
+total 86
+drwxr-xr-x 2 root root  3452 2026-12-30 23:41 .
+drwxr-xr-x 5 root root  3452 2026-12-30 23:41 ..
+-rw-r--r-- 1 root root 11254 2026-12-30 23:41 dmesg_tail.txt
+-rw-r--r-- 1 root root     0 2026-12-30 23:41 logcat_crash.txt
+-rw-r--r-- 1 root root   217 2026-12-30 23:41 modules.txt
+-rw-r--r-- 1 root root  1473 2026-12-30 23:41 ps.txt
+-rw-r--r-- 1 root root  1135 2026-12-30 23:41 summary.txt
+-rw-r--r-- 1 root root 40078 2026-12-30 23:41 vector_crash_tail.txt
+-rw-r--r-- 1 root root   956 2026-12-30 23:41 vector_logs.txt
+-rw-r--r-- 1 root root 12069 2026-12-30 23:41 vector_verbose_tail.txt
+---- summary.txt ----
+时间: 2026-12-30 23:41:17 +0800  (epoch 1798645276)
+异常类型: vector-down
+说明: 连续两次巡检看不到 vectord / lspd 进程：Vector 守护进程掉线
+开机时长: 10812s   boot_id: f3b2c43b-a218-4115-907a-2fafaac408d8
+电池: 54% / Charging
+vectord pid: 
+lspd pid: 
+legadovox pid: 
+启动原因 ro.boot.bootreason: reboot,userrequested
+启动原因 sys.boot.reason: reboot,userrequested
+启动原因 persist.sys.boot.reason: 
+系统版本: 13 / V14.0.10.0.TKBCNXM
+--- 初步判读（脚本自动生成）---
+* Vector daemon 崩溃留档存在: daemon-2253-crash-2026-12-30T20:41:17+08:00.log（内容尾巴见 vector_crash_tail.txt）
+12-30 20:41:17.599  root  1930  1940 E LSPosed : Failed with Connection refused(111): connect lspbridge-451d3334-1e56-41c6-9096-2f70b9ed044f
+12-30 20:41:17.650  root  1930  1940 E LSPosed : Failed with Connection refused(111): connect lspbridge-451d3334-1e56-41c6-9096-2f70b9ed044f
+12-30 20:41:17.654  root  2253  2253 E LSPosedService: tried to kill lspd but could not acquire lock
+* 当前带 disable/remove 标记的模块数: 1（明细见 modules.txt，含标记文件时间）
+---- modules.txt (head) ----
+--- 模块目录 ---
+A
+B
+--- 被写了 disable / remove 标记的模块（mtime + 路径）---
+2026-12-30 23:41:13.139410234 +0800 /data/local/tmp/wtest/mods/B/disable
+--- 全部模块目录内容 ---
+A: 
+B: disable 
+=== T8 stop: real daemon ===
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604754s)
+daemon     : RUNNING pid=23695
+latest hb  : 1798645242 2026-12-30 23:40:42 up=10777s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0 [baseline]
+incidents  : 0 份
+stopped (flag written: will NOT auto-start after reboot until 'sh /data/adb/legadocopy_watch/watch.sh start')
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604751s)
+daemon     : STOPPED by user (stopped flag present)
+latest hb  : 1798645242 2026-12-30 23:40:42 up=10777s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0 [baseline]
+incidents  : 0 份
+--- boot after stop must NOT launch ---
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604750s)
+daemon     : STOPPED by user (stopped flag present)
+latest hb  : 1798645242 2026-12-30 23:40:42 up=10777s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0 [baseline]
+incidents  : 0 份
+23695 sh /data/adb/legadocopy_watch/watch.sh run

@@ -489,3 +489,40 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 ### 16.10 改动文件与测试数据影响
 - 改动：`CopyOverlay.java`（配色/光标/点击定位/行中插入/onHostResume/onSelectionChanged）、`AndroidManifest.xml`（icon）、`app/build.gradle`（版本）、新增 `res/mipmap-*` 5 档；已同步到 `repo\module\`。
 - 测试数据：《玄鉴仙族》store 的 `0:1370:a3f6e9fe` 由卡死态（第 3 格为空格）改对为「一凉，陷入一种似」；活动行 `0:1378:26572ffd`（睡非睡的冥想之）为空（测试字母 `a` 已删）；`lastLineKey=0:1378:26572ffd`，entries 共 187 条。其他书 store 未动。
+
+---
+
+## 17. 第六轮：配色回退 + 短光标 / 1.2s 呼吸 + 行距 1:1.5 + 后台诊断守护（2026-12-30，v0.4.0）
+
+完整记录见 **`docs\验证报告-第六轮-20261230.md`**，证据 `evidence\110`–`119`。
+
+### 17.1 背景（贝壳确认）
+1. 颜色改回上一轮以前：原文墨色×80%、抄对=原来的黑（墨色×100%）、抄错=中国红；**光标保持中国红**。
+2. 光标变短：上下只比每行字墨迹多一点点。
+3. 呼吸：**1.2 秒周期 + 最低 0.4 透明度**（讨论后确认；2.3s+0.22 会在低谷“找不到光标”，反而增加识别成本）。
+4. 行距：原文→其抄写行保持现有距离；抄写行→下一原文 = **1.5×该行行距**（段首大行距同比）；每屏仍两对。
+5. 后台诊断守护脚本：再遇「重启后模块失效 / 其它模块被自动关闭 / Vector 多次软重启」时能拿出证据；低功耗、可一键停、**7 天自动过期不再运行**（文件保留）。
+
+### 17.2 改动（`CopyOverlay.java` / `app/build.gradle`）
+| 项 | v0.3.0 | **v0.4.0** |
+|---|---|---|
+| 原文 / 抄对 / 抄错 | 红80% / 红100% / 墨80% | **墨80% / 墨100% / 中国红#E60012** |
+| 光标高 | 220px（按字 bounds 均值） | **≈160px=1.0×textSize；按整行字包络并集居中**（实测高 169，墨迹 142，上+12/下+15，中心差 1.5px） |
+| 呼吸 | 2300ms，α 0.22–1.00 | **1200ms，α 0.40–1.00**（实测拟合 T=1.200s，α 0.400↔1.000；宽 14–17px） |
+| 行距 | pairHeight=2×advance | **2.5×advance**：intra=1a，gap=1.5a；`maxPair=contentHeight/2−0.5`，超过（段首 a=444.25）等比缩 k（intra 328 / gap 492，仍 1:1.5）→ pages=2,2,2,2 仍两对/页 |
+- 真机实测：原 366→抄写 668（302=1×301.31）；668→下一原文 1118（450，1.5×=452，比值 1.49）。日志新增 `copy paginate: top=…, bottom=…, height=…, pages=…`。
+- 版本 `versionCode 6` / `0.4.0`；APK **208187 字节** sha256 `decda1fe2df78c09ab69dbb1b695df6396377f0079b0186970600033ea767397`。
+- 注意点：段首大行距行对（a=444.25）的 intra 不是 444 而是等比缩到 328（否则两对放不进半屏 819.8）；普通行严格保持原距。
+
+### 17.3 后台诊断守护 `legadocopy_watch`（新增，repo `watch/`）
+- 真机：`/data/adb/legadocopy_watch/watch.sh` + `/data/adb/service.d/legadocopy_watch_boot.sh`；独立于 Xposed/Vector。
+- 低功耗：每 120s 一次 tick（只读小文件 + logcat crash 行数；不持 wakelock）；实测 388–403ms/次，占空比≈0.3%，CPU TIME 0。
+- 异常 → `incidents/<时间>-<类型>/` 快照（summary 含 bootreason/boot_id/电池/进程；modules disable 标记含 mtime；ps；logcat crash；dmesg 尾；Vector 日志清单 + crash 尾 40KB + verbose 尾 12KB + 自动初步判读）：`boot`（重启）、`modflag`（模块被加 disable/remove）、`vector-down`（连续 2 次看不到 vectord/lspd）、`vectorlog`（日志目录新文件/轮转）、`crashbuf`（含关键字的 crash）。
+- 命令：`sh /data/adb/legadocopy_watch/watch.sh status|report|stop|start|renew`；`stop` 写 stopped 标记（重启不自启，先清 sleep 子进程再 kill -9）；7 天到期写 `expired` 后退出、boot 不启动，文件仍在；`renew` 重置。
+- 真机当前：`started_at 2026-12-30 23:40:41` → 到期 **2027-01-06 23:40:41**；运行中（pid 29003），心跳每 120s 一行，incidents 0。
+- 测试：隔离目录跑通 modflag / boot / vector-down / 过期拒绝 / 运行时到期退出 / 快照内容；真实目录跑通 start/stop（无残留）/停用后 boot 不启动/start 恢复。
+
+### 17.4 未验证 / 已知限制
+- 未重启手机验证 service.d 开机入口（逻辑同现有脚本，boot 分支已在隔离目录验证）。
+- 中文整句输入、IME 组合态未回归（本轮只测 z/DEL/点选/翻页/重进）。
+- 段首大行距行对 intra 444→328 为“两对同屏”的取舍（见 17.2）。

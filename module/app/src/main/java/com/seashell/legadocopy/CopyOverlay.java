@@ -49,7 +49,7 @@ final class CopyOverlay extends FrameLayout {
     /** Original text / correctly typed text / caret all use China red; wrong input falls back to the reader ink. */
     private static final float FADED_ALPHA = 0.8f;
     /** Soft slow "breathing" caret: full cycle length in milliseconds. */
-    private static final long CURSOR_BREATH_MS = 2300L;
+    private static final long CURSOR_BREATH_MS = 1200L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -510,8 +510,20 @@ final class CopyOverlay extends FrameLayout {
         }
         CopyPage page = new CopyPage();
         float y = contentTop;
+        float contentHeight = contentBottom - contentTop;
+        float maxPair = contentHeight > 0f ? contentHeight / 2f - 0.5f : Float.MAX_VALUE;
         for (SourceLine line : sourceLines) {
-            float pairHeight = line.advance * 2f;
+            // Source line -> its own input line keeps one `advance`; input line -> NEXT source line
+            // is 1.5x that, so each source+input pair reads as one block.
+            // Two pairs must still fit on a copy page: a line whose original advance is extra large
+            // (paragraph breaks) is scaled down proportionally, keeping the same 1 : 1.5 ratio.
+            float intra = line.advance;
+            float pairHeight = intra * 2.5f;
+            if (pairHeight > maxPair) {
+                float k = maxPair / pairHeight;
+                intra *= k;
+                pairHeight = maxPair;
+            }
             if (!page.lines.isEmpty() && y + pairHeight > contentBottom) {
                 copyPages.add(page);
                 page = new CopyPage();
@@ -520,13 +532,17 @@ final class CopyOverlay extends FrameLayout {
             PlacedLine placed = new PlacedLine();
             placed.line = line;
             placed.originalBaseline = y + (line.baseline - line.top);
-            placed.inputBaseline = placed.originalBaseline + line.advance;
-            placed.inputTop = y + line.advance;
+            placed.inputBaseline = placed.originalBaseline + intra;
+            placed.inputTop = y + intra;
             placed.inputBottom = y + pairHeight;
             page.lines.add(placed);
             y += pairHeight;
         }
         if (!page.lines.isEmpty()) copyPages.add(page);
+        StringBuilder pageSizes = new StringBuilder();
+        for (CopyPage p : copyPages) pageSizes.append(pageSizes.length() == 0 ? "" : ",").append(p.lines.size());
+        CopyModule.log("copy paginate: top=" + contentTop + ", bottom=" + contentBottom
+                + ", height=" + contentHeight + ", pages=" + pageSizes);
     }
 
     private List<PlacedLine> currentPlacedLines() {
@@ -1036,26 +1052,27 @@ final class CopyOverlay extends FrameLayout {
         else if (cp >= slots.size()) x = slots.get(slots.size() - 1).right;
         else x = slots.get(cp).left;
 
-        // Same vertical span as the row's glyphs, so the caret's centre matches the text's centre.
-        float topDelta = 0f, bottomDelta = 0f, textSize = 0f;
+        // Centre on this line's own text envelope (union of its glyphs' bounds, same box the
+        // original line occupies), so the caret sits at the visual middle of the row's ink.
+        float textSize = 0f;
         for (Glyph glyph : slots) {
-            topDelta += glyph.top - glyph.baseline;
-            bottomDelta += glyph.bottom - glyph.baseline;
-            if (textSize <= 0f) {
-                try { textSize = floatField(glyph.style, "b"); } catch (Throwable ignored) {}
-            }
+            try { textSize = floatField(glyph.style, "b"); break; } catch (Throwable ignored) {}
         }
-        topDelta /= slots.size();
-        bottomDelta /= slots.size();
         if (textSize <= 0f) textSize = 42f;
-        float yTop = placed.inputBaseline + topDelta;
-        float yBottom = placed.inputBaseline + bottomDelta;
+        SourceLine line = placed.line;
+        float envelopeTop = line.top - line.baseline;
+        float envelopeBottom = line.bottom - line.baseline;
+        // Keep the caret short: height = 1.0 x textSize, reaching only a little past the ink.
+        float yCenter = placed.inputBaseline + (envelopeTop + envelopeBottom) / 2f;
+        float halfHeight = textSize * 0.5f;
+        float yTop = yCenter - halfHeight;
+        float yBottom = yCenter + halfHeight;
 
-        // Gentle breathing/heartbeat: a slow smooth fade between faint and solid with a tiny width pulse.
+        // Gentle breathing/heartbeat: smooth fade between 0.4 and 1.0 with a tiny width pulse.
         long now = SystemClock.uptimeMillis();
         float phase = (now % CURSOR_BREATH_MS) / (float) CURSOR_BREATH_MS;
         float breath = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2f);
-        float alpha = 0.22f + 0.78f * breath;
+        float alpha = 0.40f + 0.60f * breath;
         float baseWidth = Math.max(2f, textSize * 0.10f);
         float width = baseWidth * (0.86f + 0.14f * breath);
 
@@ -1071,20 +1088,17 @@ final class CopyOverlay extends FrameLayout {
         canvasView.postInvalidateOnAnimation();
     }
 
-    /** Faint China red underlay: the sentence being copied. */
+    /** Faint reader-ink underlay: the sentence being copied. */
     private Paint paintOriginal(Object style) {
         Paint paint = basePaint(style);
-        paint.setColor(CHINA_RED);
         paint.setAlpha(Math.round(paint.getAlpha() * FADED_ALPHA));
         return paint;
     }
 
-    /** Correct input is full China red; a wrong character falls back to the reader's ink color (faded). */
+    /** Correct input keeps the reader's ink color at full strength; a wrong character turns China red. */
     private Paint paintTyped(Object style, boolean wrong) {
         Paint paint = basePaint(style);
         if (wrong) {
-            paint.setAlpha(Math.round(paint.getAlpha() * FADED_ALPHA));
-        } else {
             paint.setColor(CHINA_RED);
             paint.setAlpha(255);
         }

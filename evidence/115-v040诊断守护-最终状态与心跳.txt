@@ -1,0 +1,32 @@
+==== watch.sh status (真机 /data/adb/legadocopy_watch，2026-12-30 23:46) ====
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604447s)
+daemon     : RUNNING pid=29003
+latest hb  : 1798645570 2026-12-30 23:46:11 up=11106s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=31747 dis=7 cb=0
+incidents  : 0 份
+
+==== log/heartbeat.log（尾 5 行；每 120s 一行，首行 23:40:42 baseline） ====
+1798645402 2026-12-30 23:43:22 up=10937s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=55% vector=2142 legado=17079 dis=7 cb=0
+1798645409 2026-12-30 23:43:29 up=10944s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=55% vector=2142 legado=17079 dis=7 cb=0
+1798645443 2026-12-30 23:44:04 up=10979s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+1798645450 2026-12-30 23:44:10 up=10985s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+1798645570 2026-12-30 23:46:11 up=11106s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=31747 dis=7 cb=0
+
+==== log/daemon.log（启动/停止/基线事件） ====
+2026-12-30 23:40:42 daemon start pid=23695 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:40:42 baseline: dis=7 vector=2142 cb=0
+2026-12-30 23:41:29 STOP by user
+2026-12-30 23:41:30 boot: stopped flag present -> not starting
+2026-12-30 23:42:38 daemon start pid=25863 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:42:43 STOP by user
+2026-12-30 23:42:45 boot: stopped flag present -> not starting
+2026-12-30 23:42:46 daemon start pid=26056 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:43:21 STOP by user
+2026-12-30 23:43:22 daemon start pid=26546 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:43:27 STOP by user
+2026-12-30 23:43:29 daemon start pid=26729 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:43:45 STOP by user
+2026-12-30 23:44:03 daemon start pid=28563 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:44:08 STOP by user
+2026-12-30 23:44:10 daemon start pid=29003 tick=120s expire=2027-01-06 23:40:41

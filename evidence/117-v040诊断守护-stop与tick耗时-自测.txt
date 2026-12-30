@@ -1,0 +1,90 @@
+===== selftest_real_1.sh（含 tick 耗时 3 次：388–403ms；stop 与重启恢复；注：最后一行的 ps 残留是修复前旧脚本的 TERM 未生效问题，见 selftest_real_2 修复后验证） =====
+== cleanup leftovers ==
+ 2206 sh /data/adb/service.d/eps_charge_watch.sh
+ 2344 sh /data/adb/service.d/eps_charge_watch.sh
+ 2345 sh /data/adb/service.d/eps_charge_watch.sh
+ 5528 sh /data/adb/modules/daytally_watch/daytally_watch.sh
+ 9470 sh /data/local/tmp/uuassist_watch.sh
+25784 sh -c su 0 -c 'cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE'
+25787 su 0 -c cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE
+25796 sh -c cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE
+== start ==
+started pid=25863  expires 2027-01-06 23:40:41
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604680s)
+daemon     : RUNNING pid=25863
+latest hb  : 1798645358 2026-12-30 23:42:38 up=10893s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+incidents  : 0 份
+25863 00:00:00 sh /data/adb/legadocopy_watch/watch.sh run
+== stop while daemon is sleeping ==
+stopped (flag written: will NOT auto-start after reboot until 'sh /data/adb/legadocopy_watch/watch.sh start')
+ 2206 sh /data/adb/service.d/eps_charge_watch.sh
+ 2344 sh /data/adb/service.d/eps_charge_watch.sh
+ 2345 sh /data/adb/service.d/eps_charge_watch.sh
+ 5528 sh /data/adb/modules/daytally_watch/daytally_watch.sh
+ 9470 sh /data/local/tmp/uuassist_watch.sh
+25784 sh -c su 0 -c 'cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE'
+25787 su 0 -c cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE
+25796 sh -c cp /data/local/tmp/lw.sh /data/adb/legadocopy_watch/watch.sh && chmod 755 /data/adb/legadocopy_watch/watch.sh && sh -n /data/adb/legadocopy_watch/watch.sh && sh /data/local/tmp/selftest2.sh > /data/local/tmp/selftest2.out 2>&1; echo DONE
+25913 sleep 120
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604676s)
+daemon     : STOPPED by user (stopped flag present)
+latest hb  : 1798645358 2026-12-30 23:42:38 up=10893s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+incidents  : 0 份
+== boot hook while stopped ==
+(still none)
+== start again ==
+started pid=26056  expires 2027-01-06 23:40:41
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604672s)
+daemon     : RUNNING pid=26056
+latest hb  : 1798645366 2026-12-30 23:42:47 up=10902s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+incidents  : 0 份
+1798645358 2026-12-30 23:42:38 up=10893s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+1798645366 2026-12-30 23:42:47 up=10902s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=54% vector=2142 legado=17079 dis=7 cb=0
+== tick cost (3 runs) ==
+tick ms = 403
+tick ms = 400
+tick ms = 388
+== daemon.log tail ==
+2026-12-30 23:40:42 daemon start pid=23695 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:40:42 baseline: dis=7 vector=2142 cb=0
+2026-12-30 23:41:29 STOP by user
+2026-12-30 23:41:30 boot: stopped flag present -> not starting
+2026-12-30 23:42:38 daemon start pid=25863 tick=120s expire=2027-01-06 23:40:41
+2026-12-30 23:42:43 STOP by user
+2026-12-30 23:42:45 boot: stopped flag present -> not starting
+2026-12-30 23:42:46 daemon start pid=26056 tick=120s expire=2027-01-06 23:40:41
+
+
+===== selftest_real_2.sh（stop 改为先收子进程再 -9 后：stop 干净无残留；重新部署并保持运行） =====
+== stop old instance (old script in memory) ==
+stopped (flag written: will NOT auto-start after reboot until 'sh /data/adb/legadocopy_watch/watch.sh start')
+== start new ==
+started pid=26546  expires 2027-01-06 23:40:41
+25913 sleep 120
+26109 sleep 120
+26546 sh /data/adb/legadocopy_watch/watch.sh run
+26640 sleep 120
+== stop new (should also take its sleep child) ==
+stopped (flag written: will NOT auto-start after reboot until 'sh /data/adb/legadocopy_watch/watch.sh start')
+25913 sleep 120
+26109 sleep 120
+26640 sleep 120
+== start again (leave running) ==
+started pid=26729  expires 2027-01-06 23:40:41
+== legadocopy_watch (/data/adb/legadocopy_watch) ==
+started_at : 2026-12-30 23:40:41
+expires_at : 2027-01-06 23:40:41  (left 604629s)
+daemon     : RUNNING pid=26729
+latest hb  : 1798645409 2026-12-30 23:43:29 up=10944s boot=f3b2c43b-a218-4115-907a-2fafaac408d8 bat=55% vector=2142 legado=17079 dis=7 cb=0
+incidents  : 0 份
+25913 sleep 120
+26109 sleep 120
+26640 sleep 120
+26729 sh /data/adb/legadocopy_watch/watch.sh run
+26795 sleep 120

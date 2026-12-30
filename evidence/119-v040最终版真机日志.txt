@@ -1,0 +1,20 @@
+==== 最终版 APK（decda1fe…）真机 Logcat · LegadoCopy 23:45:06–23:45:36（pid 31747）====
+--- 启动并进入抄书 ---
+12-30 23:45:06.077 31747 31747 I LegadoCopy: reader hooks installed for obfuscated 1.4.0
+12-30 23:45:15.982 31747 31747 I LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=3,2,3
+12-30 23:45:15.982 31747 31747 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-30 23:45:15.989 31747 31747 I LegadoCopy: copy mode entered
+12-30 23:45:16.179 31747 31747 I LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+12-30 23:45:16.179 31747 31747 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-30 23:45:16.180 31747 31747 I LegadoCopy: keyboard height=1210, subPages=4
+--- 错字 z / 删除 与活动行 ---
+12-30 23:45:16.179 31747 31747 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-30 23:45:16.179 31747 31747 I LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+12-30 23:45:34.611 31747 31747 I LegadoCopy: IME onKeyPreIme=KEYCODE_Z/0
+12-30 23:45:34.613 31747 31747 I LegadoCopy: IME view key=KEYCODE_Z, action=0
+12-30 23:45:34.631 31747 31747 I LegadoCopy: IME onKeyPreIme=KEYCODE_Z/1
+12-30 23:45:34.632 31747 31747 I LegadoCopy: IME view key=KEYCODE_Z, action=1
+12-30 23:45:36.704 31747 31747 I LegadoCopy: IME onKeyPreIme=KEYCODE_DEL/0
+12-30 23:45:36.705 31747 31747 I LegadoCopy: IME view key=KEYCODE_DEL, action=0
+12-30 23:45:36.719 31747 31747 I LegadoCopy: IME onKeyPreIme=KEYCODE_DEL/1
+12-30 23:45:36.720 31747 31747 I LegadoCopy: IME view key=KEYCODE_DEL, action=1

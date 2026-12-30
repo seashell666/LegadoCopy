@@ -1,0 +1,41 @@
+异常快照示例（隔离测试 /data/local/tmp/wtest 里模拟 vector-down 触发的 /incidents/20261230-234116-vector-down/，真机实测输出）
+目录内容（ls -la）：
+  -rw-r--r-- 1 root root 11254 dmesg_tail.txt
+  -rw-r--r-- 1 root root     0 logcat_crash.txt
+  -rw-r--r-- 1 root root   217 modules.txt
+  -rw-r--r-- 1 root root  1473 ps.txt
+  -rw-r--r-- 1 root root  1135 summary.txt
+  -rw-r--r-- 1 root root 40078 vector_crash_tail.txt
+  -rw-r--r-- 1 root root   956 vector_logs.txt
+  -rw-r--r-- 1 root root 12069 vector_verbose_tail.txt
+（有崩溃留档时还会存 logcat crash / dmesg / Vector verbose 尾巴；本次测试时 PATH 里的 pidof 被换成“返回空”的假脚本，所以进程栏为空）
+
+---- summary.txt ----
+时间: 2026-12-30 23:41:17 +0800  (epoch 1798645276)
+异常类型: vector-down
+说明: 连续两次巡检看不到 vectord / lspd 进程：Vector 守护进程掉线
+开机时长: 10812s   boot_id: f3b2c43b-a218-4115-907a-2fafaac408d8
+电池: 54% / Charging
+vectord pid: 
+lspd pid: 
+legadovox pid: 
+启动原因 ro.boot.bootreason: reboot,userrequested
+启动原因 sys.boot.reason: reboot,userrequested
+启动原因 persist.sys.boot.reason: 
+系统版本: 13 / V14.0.10.0.TKBCNXM
+--- 初步判读（脚本自动生成）---
+* Vector daemon 崩溃留档存在: daemon-2253-crash-2026-12-30T20:41:17+08:00.log（内容尾巴见 vector_crash_tail.txt）
+12-30 20:41:17.599  root  1930  1940 E LSPosed : Failed with Connection refused(111): connect lspbridge-451d3334-1e56-41c6-9096-2f70b9ed044f
+12-30 20:41:17.650  root  1930  1940 E LSPosed : Failed with Connection refused(111): connect lspbridge-451d3334-1e56-41c6-9096-2f70b9ed044f
+12-30 20:41:17.654  root  2253  2253 E LSPosedService: tried to kill lspd but could not acquire lock
+* 当前带 disable/remove 标记的模块数: 1（明细见 modules.txt，含标记文件时间）
+
+---- modules.txt（节选）----
+--- 模块目录 ---
+A
+B
+--- 被写了 disable / remove 标记的模块（mtime + 路径）---
+2026-12-30 23:41:13.139410234 +0800 /data/local/tmp/wtest/mods/B/disable
+--- 全部模块目录内容 ---
+A: 
+B: disable 
