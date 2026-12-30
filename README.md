@@ -727,3 +727,16 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
   - 04:00 后进入抄书截图：左上时钟 `4:00` 可见（已出 21–04 窗自动恢复），右上全部空白；退出 04:01 右上 5.6K/s/月亮/闹钟/静音/WiFi/电量恢复；按 Home 恢复、回 Vox 再空、强杀 Vox 15s 看门狗恢复（evidence 194–196）。
   - Vector 作用域 4 项：android / com.android.systemui / io.github.autsunset.legadovox / system（evidence 195）。贝壳 store md5 `8aa414fb…` 测前测后未变（evidence 197）。
 - 设计结论（沟通）：久看不累选候选三 `#F8E3E6`：亮度只差 0.4 L*，对紫/红对比几乎相同；关键是彩度 7.7 vs 11.2（候选一高 45%/候选三低 31%），且候选三 B≈G 更中性略暖、少蓝紫冷调，色适应/残像负担更小，紫字更稳、不腻。候选一 樱花牛奶 `#FFE2EA` 更亮更甜、更提神，适合短时/白天鲜亮少女感。
+
+## 27. 第十五轮：时钟隐藏窗改 21:00–05:00 + 抄书态两侧全空 + 清空按钮 2x 近乎满宽贴屏液态玻璃（2026-12-31，v0.8.5）
+
+完整记录见 **`docs\验证报告-第十五轮-20261231.md`**，证据 `evidence\199`–`206`。
+
+- 需求修正：① 时钟隐藏窗 04:00 → **05:00**（05:00–21:00 显示时钟；21:00–次日 05:00 只隐时钟、右侧照常）；② **抄书态无论几点，左侧时钟 + 右侧全部信息都空白**，退出抄书才恢复并按 05–21 规则显示时钟（纠正 v0.8.4 的误解）；③【清空抄书记录】3x → **2x**，左右各留 12dp 尽量长不铺满，始终贴屏幕底部 10dp（键盘弹起时被遮挡没关系）；④ 改为「液态玻璃」动效 UI。
+- 实现（`CopyOverlay.java`）：`CLEAR_BUTTON_SCALE=2f`、`CLEAR_BUTTON_SIDE_GAP_DP=12`、`CLEAR_BUTTON_BOTTOM_GAP_DP=10`；按钮 `MATCH_PARENT` 宽 + 左右 12dp margin、底部固定 10dp，不再随 `keyboardBottom` 上移；字号 22sp、padding 20/8dp。
+- 新增 `LiquidGlassButton.java`：继承 TextView 自绘奶白半透明玻璃体 + 两团游走高光/粉色折射光斑 + 摆动液面线 + 约 3.3s 斜向镜面扫光 + 渐变描边/内缘高光 + 5dp 投影 + 按压闪白；Shader/Matrix/Path 复用，30fps 仅在 VISIBLE 时运行，GONE 立即停；不做实时背景模糊（纯色底无收益、省 GPU）。
+- `MiuiStatusBarHook.java`：`hide = copyModeActive || hour >= 21 || hour < 5`；保存 bar / clock 弱引用，copy mode 切换时立即 `invalidate()` 让时钟当场消失/出现；日志区分 `(copy mode)` / `(21:00-05:00 window)` / `shown`；右侧容器隐藏/恢复与 15s 心跳看门狗保持。
+- 真机（0.8.5 / versionCode 17；APK 217647B，md5 `82B5BC2B…`，sha256 `6D911892…`；lastUpdateTime 04:12:52）：
+  - 夜间 04:1x 正常态：左时钟空白、右图标显示；抄书态：顶部左右全空，g1/g2/g3 三帧液态玻璃按钮贴底、左右留 36px、高光流动；日志 7.699s 保持 → 321ms 快淡回调 → GONE（evidence 199–201、203）。
+  - 临设 10:25（auto_time=0，测完 auto_time=1 已自动恢复 04:19:59）：正常态左 `10:25` + 右图标；抄书态两侧全空（日志 `clock hidden (copy mode)`）；退出后左 `10:25` + 右图标全恢复（evidence 202、204）。
+  - 键盘弹起时按钮位于键盘下方被遮住（按贝壳要求可接受）；按返回隐藏键盘后可见可点。贝壳 store md5 `8aa414fb…` 测前测后未变（evidence 205）。

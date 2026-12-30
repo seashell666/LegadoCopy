@@ -1,0 +1,31 @@
+抄书证道 v0.8.5 状态栏规则真机验证（小米11 f2cf833f，MIUI 14，Android 13）
+
+规则：
+- 抄书模式期间：无论几点，左侧时钟 + 右侧全部图标/网速/电量全部空白。
+- 非抄书模式：05:00–21:00 显示时钟；21:00–次日05:00 只隐藏时钟，右侧照常显示。
+- 退出抄书模式后，右侧立刻恢复；时钟按当前时间规则决定显示/隐藏。
+
+[SystemUI 注入与 21:00–05:00 规则]
+12-31 04:12:53.433 32625 32625 I LegadoCopy: MIUI status bar hook installed
+12-31 04:12:54.738 32625 32625 I LegadoCopy: status bar view inflated: right area visibility=0
+12-31 04:12:54.740 32625 32625 I LegadoCopy: systemui copy-mode receiver registered
+12-31 04:12:55.228 32625 32625 I LegadoCopy: status bar clock hidden (21:00-05:00 window)
+
+[真实夜间 04:1x 正常态：左时钟空白、右图标正常；进入抄书：两侧全空；退出：右图标恢复、左时钟仍空白]
+（截图 n0_reader_night.png / g1.png / g_after_exit_night.png，见 evidence 202 四态对照）
+
+[临时把系统时间设到 10:25（auto_time=0，测完已 auto_time=1 并自动恢复 04:19:59）：验证白天规则与抄书优先级]
+12-31 10:25:03.936  2461  2461 I LegadoCopy: copy mode entered
+12-31 10:25:03.937 32625 32625 I LegadoCopy: systemui copy mode active=true
+12-31 10:25:03.939 32625 32625 I LegadoCopy: status bar right area hidden (saved visibility=0)
+12-31 10:25:03.955 32625 32625 I LegadoCopy: status bar clock hidden (copy mode)
+12-31 10:25:07.649  2461  2461 I LegadoCopy: copy mode exited
+12-31 10:25:07.650 32625 32625 I LegadoCopy: systemui copy mode active=false
+12-31 10:25:07.654 32625 32625 I LegadoCopy: status bar right area restored visibility=0
+12-31 10:25:07.659 32625 32625 I LegadoCopy: status bar clock shown
+
+10:25 白天四态截图（evidence 202）：
+- d0_day_reader.png 正常态：左侧 10:25 时钟可见 + 右侧 10.3K/s、闹钟、静音、WiFi、电量 54 可见。
+- d1_day_copy.png 抄书态：左侧完全空白（日志 clock hidden (copy mode)）+ 右侧全空。
+- d2_day_exit.png 退出后：左侧 10:25 恢复 + 右侧图标全恢复。
+- 测后已还系统时间：settings put global auto_time 1；date = 04:19:59；auto_time=1。

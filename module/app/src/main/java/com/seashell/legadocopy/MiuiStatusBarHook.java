@@ -19,13 +19,15 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * v0.8.4 MIUI 14 (Android 13) SystemUI hooks:
- * 1. 21:00–04:00: the status-bar clock's hour/minute text is not drawn (left side stays blank).
- *    Only the status-bar MiuiClock is affected; MiuiClock copies in the QS / notification header
- *    and the keyguard clock are left alone.
- * 2. While the copy overlay is active: the entire right status-bar area
- *    (MiuiNotificationStatusContainer id=system_icon_area: network speed, status icons, battery)
- *    is INVISIBLE. Restored to its previous visibility when copy mode exits.
+ * v0.8.5 MIUI 14 (Android 13) SystemUI hooks:
+ * 1. Normal state (not copying): the status-bar clock is shown only 05:00–21:00. During
+ *    21:00–05:00 its hour/minute text is not drawn (left side blank), while all right-side
+ *    icons stay visible. Only the status-bar MiuiClock is affected; MiuiClock copies in the
+ *    QS / notification header and the keyguard clock are left alone.
+ * 2. While the copy overlay is active: BOTH sides are blank regardless of time — the clock is
+ *    not drawn and the entire right status-bar area (MiuiNotificationStatusContainer
+ *    id=system_icon_area: network speed, status icons, battery) is INVISIBLE.
+ *    Exiting copy mode restores the right side immediately and the clock follows rule 1 again.
  *
  * The copy-mode state arrives from ReaderHook as an explicit broadcast to com.android.systemui.
  * Hooking SystemUI requires com.android.systemui in the Vector scope for this module.
@@ -42,9 +44,11 @@ final class MiuiStatusBarHook {
     private static volatile boolean copyModeActive;
     private static boolean receiverRegistered;
     private static WeakReference<View> rightContainer = new WeakReference<>(null);
+    private static WeakReference<View> statusBarView = new WeakReference<>(null);
+    private static WeakReference<View> clockView = new WeakReference<>(null);
     private static boolean rightHiddenByUs;
     private static int savedRightVisibility = View.VISIBLE;
-    private static boolean lastNightHide;
+    private static boolean lastClockHide;
     /** ReaderHook heartbeats every 5s while copy mode is foreground; 15s without one = gone. */
     private static final long COPY_MODE_TIMEOUT_MS = 15000L;
     private static final Runnable copyModeWatchdog = new Runnable() {
@@ -94,11 +98,13 @@ final class MiuiStatusBarHook {
                             if (self == null || clockClass == null || !clockClass.isInstance(self)) return;
                             if (!(self instanceof View)) return;
                             if (!isStatusBarClock((View) self)) return;
-                            boolean hide = isNightClockWindow();
-                            if (hide != lastNightHide) {
-                                lastNightHide = hide;
-                                CopyModule.log("status bar clock " + (hide ? "hidden" : "shown")
-                                        + " (21:00-04:00 window)");
+                            if (clockView.get() != self) clockView = new WeakReference<>((View) self);
+                            boolean night = isNightClockWindow();
+                            boolean hide = copyModeActive || night;
+                            if (hide != lastClockHide) {
+                                lastClockHide = hide;
+                                String why = hide ? (copyModeActive ? " (copy mode)" : " (21:00-05:00 window)") : "";
+                                CopyModule.log("status bar clock " + (hide ? "hidden" : "shown") + why);
                             }
                             if (hide) param.setResult(null);
                         }
@@ -129,14 +135,15 @@ final class MiuiStatusBarHook {
         return false;
     }
 
-    /** [21:00, 04:00) local time. */
+    /** [21:00, 05:00) local time: clock hidden; 05:00–21:00 shown. */
     private static boolean isNightClockWindow() {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return hour >= 21 || hour < 4;
+        return hour >= 21 || hour < 5;
     }
 
     private static void onStatusBarInflated(View bar) {
         try {
+            statusBarView = new WeakReference<>(bar);
             Object area = XposedHelpers.getObjectField(bar, "mSystemIconArea");
             if (area instanceof View) {
                 View view = (View) area;
@@ -172,20 +179,27 @@ final class MiuiStatusBarHook {
 
     private static void applyCopyModeState() {
         View area = rightContainer == null ? null : rightContainer.get();
-        if (area == null) return;
-        if (copyModeActive) {
-            if (!rightHiddenByUs) {
-                savedRightVisibility = area.getVisibility();
-                rightHiddenByUs = true;
-                area.setVisibility(View.INVISIBLE);
-                CopyModule.log("status bar right area hidden (saved visibility=" + savedRightVisibility + ")");
-            } else if (area.getVisibility() != View.INVISIBLE) {
-                area.setVisibility(View.INVISIBLE);
+        if (area != null) {
+            if (copyModeActive) {
+                if (!rightHiddenByUs) {
+                    savedRightVisibility = area.getVisibility();
+                    rightHiddenByUs = true;
+                    area.setVisibility(View.INVISIBLE);
+                    CopyModule.log("status bar right area hidden (saved visibility=" + savedRightVisibility + ")");
+                } else if (area.getVisibility() != View.INVISIBLE) {
+                    area.setVisibility(View.INVISIBLE);
+                }
+            } else if (rightHiddenByUs) {
+                area.setVisibility(savedRightVisibility);
+                rightHiddenByUs = false;
+                CopyModule.log("status bar right area restored visibility=" + savedRightVisibility);
             }
-        } else if (rightHiddenByUs) {
-            area.setVisibility(savedRightVisibility);
-            rightHiddenByUs = false;
-            CopyModule.log("status bar right area restored visibility=" + savedRightVisibility);
         }
+        // The clock is hidden optically in TextView.onDraw; force a redraw as soon as copy mode
+        // toggles so it disappears/reappears immediately instead of waiting for the next minute.
+        View clock = clockView == null ? null : clockView.get();
+        if (clock != null) clock.invalidate();
+        View bar = statusBarView == null ? null : statusBarView.get();
+        if (bar != null) bar.invalidate();
     }
 }

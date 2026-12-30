@@ -1,0 +1,23 @@
+抄书证道 v0.8.5 真机日志摘录（小米11 f2cf833f，2026-12-31 04:18–04:22）
+
+[04:18:58 夜间抄书：玻璃按钮出现，右侧全空；退格键隐藏键盘后按钮仍在物理屏底可见（evidence 199–201）]
+12-31 04:18:58.559  2461  2461 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms
+12-31 04:18:58.560  2461  2461 I LegadoCopy: copy mode entered
+12-31 04:18:58.561 32625 32625 I LegadoCopy: systemui copy mode active=true
+12-31 04:18:58.562 32625 32625 I LegadoCopy: status bar right area hidden (saved visibility=0)
+12-31 04:18:58.927  2461  2461 I LegadoCopy: keyboard height=1210, subPages=5
+12-31 04:18:59.672  2461  2461 I LegadoCopy: keyboard height=0, subPages=4
+
+[04:21:30 完整计时复核：GUI 保持 7.7s → 0.3s 快淡 → GONE（g1≈+2.6s / g2≈+5.2s / g3≈+6.7s 均可见，g_gone≈+8.5s 已无按钮）]
+12-31 04:21:30.138  2461  2461 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms
+12-31 04:21:30.139  2461  2461 I LegadoCopy: copy mode entered
+12-31 04:21:30.140 32625 32625 I LegadoCopy: systemui copy mode active=true
+12-31 04:21:30.142 32625 32625 I LegadoCopy: status bar right area hidden (saved visibility=0)
+12-31 04:21:30.345  2461  2461 I LegadoCopy: keyboard height=1210, subPages=5
+12-31 04:21:31.306  2461  2461 I LegadoCopy: keyboard height=0, subPages=4
+12-31 04:21:37.838  2461  2461 I LegadoCopy: clear button quick fade start, duration=300ms
+12-31 04:21:38.159  2461  2461 I LegadoCopy: clear button faded out and hidden
+12-31 04:21:55.097  2461  2461 I LegadoCopy: copy mode exited
+12-31 04:21:55.099 32625 32625 I LegadoCopy: status bar right area restored visibility=0
+
+保持 37.838-30.139=7.699s（目标 7.7s）；快淡回调 38.159-37.838=321ms（目标 300ms，含末帧回调）。

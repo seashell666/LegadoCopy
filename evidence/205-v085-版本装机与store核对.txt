@@ -1,0 +1,20 @@
+抄书证道 v0.8.5 装机与 store 核对（2026-12-31）
+设备：小米11 f2cf833f / MIUI 14 V14.0.10.0.TKBCNXM / Android 13 / 1440x3200 / 3x
+
+[安装包]
+versionCode=17
+versionName=0.8.5
+lastUpdateTime=2026-12-31 04:12:52
+APK 217647 字节
+MD5  82B5BC2B6F1BE365BF350077D2909797
+SHA256 6D9118920494D4C59AECDF01620C247C565C0F8DD6CDE2EC41C3E340D222DECB
+
+[贝壳真实进度 store]
+测前 md5 8aa414fb14afd992e3261956d0b7ff3c
+测后 md5 8aa414fb14afd992e3261956d0b7ff3c（未改动；本轮只进出抄书/截图，未输入、未清空；备份 v084\store-before.json 仍对应此文件）
+
+[系统时间]
+测试白天规则时临时设 10:25（auto_time=0），结束后已还原 auto_time=1，设备自动回到 04:19:59；末次核对 04:22:30、auto_time=1。
+
+[收尾状态]
+设备已退出抄书，Vox 停在阅读页；/sdcard 本轮临时截图已清理。

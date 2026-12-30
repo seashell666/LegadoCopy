@@ -11,7 +11,6 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -72,9 +71,11 @@ final class CopyOverlay extends FrameLayout {
     /** 「清空抄书记录」按钮：进入抄书后先完整显示 7.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
     private static final long CLEAR_BUTTON_HOLD_MS = 7700L;
     private static final long CLEAR_BUTTON_FADE_MS = 300L;
-    /** v0.8.4: button is blown up 3x and parked bottom-centre, just above the IME. */
-    private static final float CLEAR_BUTTON_SCALE = 3f;
+    /** v0.8.5: 2x text/size, stretched nearly full-width (small equal side gaps), liquid glass look.
+     *  Parked at the very bottom of the screen even while the IME covers it (by request). */
+    private static final float CLEAR_BUTTON_SCALE = 2f;
     private static final int CLEAR_BUTTON_BOTTOM_GAP_DP = 10;
+    private static final int CLEAR_BUTTON_SIDE_GAP_DP = 12;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -197,7 +198,7 @@ final class CopyOverlay extends FrameLayout {
             }
             boolean keyboardChanged = bottom != keyboardBottom;
             keyboardBottom = bottom;
-            // v0.8.4: the button is parked above the IME, so it must see the fresh keyboardBottom.
+            // v0.8.5: clear button is pinned to the physical screen bottom; the keyboard may cover it.
             updateClearButtonPosition();
             if (keyboardChanged && originalPage != null) MAIN.post(this::relayoutForKeyboard);
             return insets;
@@ -212,20 +213,13 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void addClearButton() {
-        TextView button = new TextView(activity);
+        LiquidGlassButton button = new LiquidGlassButton(activity);
         button.setText("清空抄书记录");
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * CLEAR_BUTTON_SCALE);
         button.setTextColor(0xE6222222);
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)),
                 dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)));
-        button.setIncludeFontPadding(false);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp((int) (13 * CLEAR_BUTTON_SCALE)));
-        bg.setColor(0x59FFFFFF);
-        bg.setStroke(Math.max(1, dp(1) / 2) * (int) CLEAR_BUTTON_SCALE, 0x4D222222);
-        button.setBackground(bg);
         button.setFocusable(false);
         button.setFocusableInTouchMode(false);
         button.setClickable(true);
@@ -234,21 +228,29 @@ final class CopyOverlay extends FrameLayout {
             confirmClearRecord();
         });
         clearButton = button;
-        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        // v0.8.5: as long as possible without touching the screen edges, leaving a small
+        // equal gap left and right (12dp), and pinned to the bottom of the screen.
+        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         params.bottomMargin = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
+        params.leftMargin = dp(CLEAR_BUTTON_SIDE_GAP_DP);
+        params.rightMargin = dp(CLEAR_BUTTON_SIDE_GAP_DP);
         addView(button, params);
     }
 
     private void updateClearButtonPosition() {
         if (clearButton == null) return;
         LayoutParams params = (LayoutParams) clearButton.getLayoutParams();
-        // "靠屏幕下边居中": bottom of the visible page. When the IME is up that is just above
-        // the keyboard (keyboardBottom is the IME inset height), otherwise it hugs the screen bottom.
-        int bottom = Math.max(keyboardBottom, 0) + dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
-        if (params.bottomMargin != bottom || params.gravity != (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)) {
+        int bottom = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
+        int side = dp(CLEAR_BUTTON_SIDE_GAP_DP);
+        if (params.bottomMargin != bottom || params.leftMargin != side || params.rightMargin != side
+                || params.width != LayoutParams.MATCH_PARENT
+                || params.gravity != (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)) {
+            params.width = LayoutParams.MATCH_PARENT;
             params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             params.bottomMargin = bottom;
+            params.leftMargin = side;
+            params.rightMargin = side;
             clearButton.setLayoutParams(params);
         }
     }
