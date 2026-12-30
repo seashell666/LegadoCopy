@@ -1,6 +1,7 @@
 package com.seashell.legadocopy;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -8,12 +9,14 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -26,6 +29,7 @@ import android.view.inputmethod.InputConnectionWrapper;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -70,6 +74,8 @@ final class CopyOverlay extends FrameLayout {
     private int pendingPageRequest = 0;
     private boolean pendingFirstLine = true;
     private int keyboardBottom;
+    private int statusBarTop;
+    private TextView clearButton;
 
     CopyOverlay(Activity activity, Object controller, Object pageWindow, Object background) {
         super(activity);
@@ -128,14 +134,18 @@ final class CopyOverlay extends FrameLayout {
             return false;
         });
 
+        addClearButton();
         setOnApplyWindowInsetsListener((v, insets) -> {
             int bottom;
             if (Build.VERSION.SDK_INT >= 30) {
                 bottom = insets.isVisible(WindowInsets.Type.ime())
                         ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0;
+                statusBarTop = insets.getInsets(WindowInsets.Type.statusBars()).top;
             } else {
                 bottom = insets.getSystemWindowInsetBottom();
+                statusBarTop = insets.getSystemWindowInsetTop();
             }
+            updateClearButtonPosition();
             if (bottom != keyboardBottom) {
                 keyboardBottom = bottom;
                 if (originalPage != null) MAIN.post(this::relayoutForKeyboard);
@@ -144,6 +154,73 @@ final class CopyOverlay extends FrameLayout {
         });
         setPageWindow(pageWindow, 0, true, null);
         startBackgroundSample();
+    }
+
+    private int dp(int value) {
+        return Math.max(1, Math.round(value * getResources().getDisplayMetrics().density));
+    }
+
+    private void addClearButton() {
+        TextView button = new TextView(activity);
+        button.setText("清空抄书记录");
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        button.setTextColor(0xE6222222);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(10), dp(4), dp(10), dp(4));
+        button.setIncludeFontPadding(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(13));
+        bg.setColor(0x59FFFFFF);
+        bg.setStroke(Math.max(1, dp(1) / 2), 0x4D222222);
+        button.setBackground(bg);
+        button.setFocusable(false);
+        button.setFocusableInTouchMode(false);
+        button.setClickable(true);
+        button.setOnClickListener(v -> {
+            CopyModule.log("clear button clicked");
+            confirmClearRecord();
+        });
+        clearButton = button;
+        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        params.gravity = Gravity.TOP | Gravity.END;
+        params.topMargin = dp(34);
+        params.rightMargin = dp(8);
+        addView(button, params);
+    }
+
+    private void updateClearButtonPosition() {
+        if (clearButton == null) return;
+        LayoutParams params = (LayoutParams) clearButton.getLayoutParams();
+        int top = Math.max(statusBarTop, 0) + dp(8);
+        if (params.topMargin != top) {
+            params.topMargin = top;
+            clearButton.setLayoutParams(params);
+        }
+    }
+
+    private void confirmClearRecord() {
+        if (closed) return;
+        new AlertDialog.Builder(activity)
+                .setTitle("清空抄书记录")
+                .setMessage("清空后，这本书将从第一页第一行重新开始抄。")
+                .setPositiveButton("清空并从头开始", (dialog, which) -> clearAndRestart())
+                .setNegativeButton("取消", (dialog, which) -> showKeyboard())
+                .setOnCancelListener(dialog -> showKeyboard())
+                .show();
+    }
+
+    private void clearAndRestart() {
+        if (closed) return;
+        cancelPendingAdvance();
+        activeLine = null;
+        store.clear();
+        store.saveNow();
+        CopyModule.log("copy record cleared by user");
+        closed = true;
+        hideKeyboard();
+        MAIN.removeCallbacksAndMessages(null);
+        ReaderHook.restartFromBookStart(this);
     }
 
     @Override
@@ -703,7 +780,26 @@ final class CopyOverlay extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
+        // Let the clear-record button receive its own taps; every other touch belongs
+        // to the copy surface (swipe = page, tap on an input row = select it).
+        if (clearButton != null && isPointInView(clearButton, event.getX(), event.getY())) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                CopyModule.log("overlay touch on clear button x=" + event.getX() + ", y=" + event.getY());
+            }
+            return false;
+        }
         return true;
+    }
+
+    private boolean isPointInView(View view, float x, float y) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return false;
+        int[] child = new int[2];
+        int[] self = new int[2];
+        view.getLocationInWindow(child);
+        getLocationInWindow(self);
+        float left = child[0] - self[0];
+        float top = child[1] - self[1];
+        return x >= left && x <= left + view.getWidth() && y >= top && y <= top + view.getHeight();
     }
 
     @Override

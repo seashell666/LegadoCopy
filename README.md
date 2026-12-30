@@ -1,7 +1,8 @@
-# Legado 抄书 · 项目交接说明
+# 抄书证道（原 Legado 抄书）· 项目交接说明
 
-最后更新：2026-12-22 20:30（第二轮修复与真机复测）
-当前状态：**v0.1.1 已修复并真机复测**：Vector 推荐作用域（`xposedscope` 三项，新装可从菜单「使用模块建议的范围」一键套用）、抄书模式背景变深 bug（`#FF8888`→`#FFC3C2` 与阅读页一致）、输入字对齐（与原文同原点）、拼音组合态退格跳行/翻页 bug、首页第一行空行退格误翻原书页 bug；透明度（原文 80%/输入字原色）与自动前进/回退修改/手动换行/退出均已实测（证据 49–66，报告 `验证报告-第二轮-20261222.md`）。详见 `验证报告-第二轮-20261222.md`。
+最后更新：2026-12-30 15:20（第四轮：Legado Vox 1.4.0 适配 + 应用改名「抄书证道」+ 清空抄书记录按钮，v0.2.0）
+当前状态：**v0.2.0 已适配 Legado Vox 1.4.0 / versionCode 10028 并真机验证**：应用名改为「抄书证道」（包名 `com.seashell.legadocopy` 不变），Hook 全部换到 1.4.0 新混淆点（`bx.a10`/`bx.v00`/`bx.p00`、页面发布 `bx.sb.i0`、跳章节 `bx.ay.L(bx.qj)`、忽略占位页 `mt.p.s`），右上角新增「清空抄书记录」按钮（确认后清空当前书并从第 1 页第 1 行重新抄）。详见第 15 节与 `docs\验证报告-第四轮-20261230.md`（证据 76–96）。
+历史状态：v0.1.1（2026-12-22）Vector 推荐作用域 / 背景 `#FFC3C2` / 对齐 / 组合态退格等修复，v0.1.2 修复输入超格丢字、暂停不再退出、退出/再进入回到上次抄写位置；对应记录见第 12–14 节与前三轮报告（均针对 Legado Vox 1.2.0 / 10023）。
 
 ---
 
@@ -359,3 +360,56 @@ su 0 -c "/data/adb/modules/zygisk_vector/cli scope --json ls com.seashell.legado
 ### 14.4 测试数据清理
 - 测完已把设备 store 还原为 680 字节、11 条原有记录、`lastLineKey=7:1595:8dc7a684`（属主 `u0_a337`）；默认输入法还原豆包；`svc power stayon false`。
 
+
+---
+
+## 15. 第四轮：Legado Vox 1.4.0 适配 + 改名「抄书证道」+ 清空抄书记录（2026-12-30，v0.2.0）
+
+完整记录见同目录 **`docs\验证报告-第四轮-20261230.md`**，证据 `evidence\76`–`96`（截图 76–95，日志 96）。
+
+### 15.1 背景
+Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重新混淆后 0.1.2 的 Hook 全部失效（会话类、UI 状态类、背景类、页面发布方法名都变了）。贝壳要求：模块应用名改「抄书证道」；修好 1.4.0 失效；在保持精简 UI 的前提下加「清空抄书记录」按钮，清空当前书并从这本书最前头重新开始抄。
+
+### 15.2 1.4.0 Hook 改动（`ReaderHook.java` 整文件重写）
+| 用途 | 0.1.2（1.2.0） | 0.2.0（1.4.0） |
+|---|---|---|
+| 阅读会话 / UI 状态 / 背景 | `bx.u00` / `bx.o00` / `bx.i00` | **`bx.a10`** / **`bx.v00`** / **`bx.p00`** |
+| 页面发布 | `bx.sb.h0(mt.t)` | **`bx.sb.i0(mt.t)`**（先试 i0 再回退 h0） |
+| 跳章节 | `bx.yx.L(bx.qj)` | **`bx.ay.L(bx.qj(chapterIndex, chapterPos, false))`** |
+| 菜单屏蔽 | `bx.sb.a0()` | **`bx.ay.L(bx.gq)` 里吞 `bx.yp`（ToggleMenu）** |
+| 整路由 dispose | `vy.x2.a` | **已删除**（1.4.0 该 lambda 是 MainActivity 无关逻辑） |
+| attach / dispose / 翻页 / 书籍 | `bx.sa.invoke(i==2)` / `a2.u0.a(a==7)` / `bx.sb.h(cx.a, mt.r)` / `tv.v1.Y` | 相同，未变 |
+
+- **占位页**：1.4.0 开书时会先发布 `mt.p.s == true` 的「加载数据中…」页。`isPlaceholderWindow()` 读 `win.b.s`（回退文案判定），发布 hook 与 attach 都不把占位页当正文。
+- **进入状态机**：`pendingEnterAny`（还没有真实页就按组合键 → 等第一个真实页再进入，3 秒超时）、`pendingEnterKey`（当前页不含 `lastLineKey` → 跳章节等含该行的页，3.5 秒超时兜底）、`pendingEnterFirst`（清空后等书首页 `chapterIndex==0 && pageIndex==0` 的页）。
+
+### 15.3 「清空抄书记录」按钮
+- 抄书覆盖层右上角（状态栏下方，`TOP|END`）一个小胶囊按钮「清空抄书记录」，11sp、白底半透明圆角 + 细描边；`focusable=false` 不抢焦点不打断键盘；`onInterceptTouchEvent` 对它放行点击，其他区域照旧拦截。
+- 点击弹 `AlertDialog`：标题「清空抄书记录」，正文「清空后，这本书将从第一页第一行重新开始抄。」，按钮「取消」/「清空并从头开始」。取消或返回：关闭弹窗、重拉键盘、无任何改动。
+- 确认：`store.clear()`（清空 entries + lastLineKey）→ `store.saveNow()` → `ReaderHook.restartFromBookStart()`：`jumpToPosition(0, 0)`，等书首页真实页发布后重新 `enterOverlay`（500ms 快速路径 + 3 秒超时兜底）。
+- `CopyStore.closed` 等原有逻辑不动，其他书互不影响。
+
+### 15.4 改名与版本
+- 应用名：`AndroidManifest.xml` `android:label` 与 `res/values/strings.xml` `app_name` → 「**抄书证道**」；包名 `com.seashell.legadocopy`、入口类 `CopyModule`、日志 TAG `LegadoCopy`、store 路径全部不变（Vector 作用域、已有抄写记录直接沿用）。
+- `app/build.gradle`：`versionCode 4` / `versionName 0.2.0`。release APK 38651 字节，sha256 `de4a75cd37ad41638b3bf2589f07d84f4c84f52a1aa609d8898f3bb883bf9b55`（与手机 `base.apk` 哈希核对一致）；`aapt2 dump badging`：`versionCode='4' versionName='0.2.0' application-label:'抄书证道'`。
+- 安装：仍然 `su 0 -c "pm install -r /data/local/tmp/x.apk"`（覆盖安装保留数据）；作用域不变（`io.github.autsunset.legadovox` + `android` + `system`），无需重新勾选。
+
+### 15.5 真机验证（2026-12-30 15:01–15:18，全部在装好的 0.2.0 上）
+1. 注入成功：`page window hook installed on bx.sb.i0`、`reader hooks installed for obfuscated 1.4.0`；书架/阅读页（第 8 章 接引法 0.4%）正常 —— 76/77。
+2. 组合键进入抄书：覆盖层正常、无叠字、右上角出现清空按钮（证据 78）。
+3. 输入 `ab` 错误字中国红（79）；填满 7 字自动下一行（80）；回车手动下一行；左滑抄书子页并在末页触发 `bx.sb.h` 原书翻页（84）。
+4. 退出（85）→ 重启重进落回上次行（81）→ 退出后翻页再按组合键自动跳回（86，`reached last copy page`）。
+5. 清空：点按钮 → 确认框（82）→ 取消无副作用（87）→ 确认 → `copy record cleared` → `jump chapter=0, pos=0` → `reached book start page` → 第 1 章首行重新抄（83）；store 变为 `0:0:69c1f42d` 空记录。
+6. 新书《校园风流霸王》（无 store）加载中 0.35 秒按组合键：`waiting for real reader page` → 两次 `ignored placeholder reader page` → `reader page ready` → 进入抄书（91/92）；清空 → 到书首「封面」页（93/94/95）。
+7. 《富爸爸穷爸爸》1.4.0 页面正常（88）；旧记录 `6:0:14081674`（1.2.0 时代 hash）与 1.4.0 排版 hash `d45c9f57` 不同：确认跳到了第 6 章章首（书内「第3章 第二课 为什么要教授财务知识」），3.5 秒超时后在当前页进入并自动把 `lastLineKey` 更新为新 hash（89）。属于跨版本旧记录 hash 失配，行为合理（落在正确章节，不需用户处理）。
+8. 《玄鉴仙族》重新打开再按组合键直接进入，活动行「起，陆江仙隐隐约」（90）。
+
+### 15.6 测试数据影响（如实记录）
+- 清空测试把《玄鉴仙族》原有记录清空：原 `lastLineKey=7:1595:8dc7a684`、约 11 条 entries（都是 12 月 22 日测试键入的短串），**已不可恢复**；现从第 1 章重新开始（本轮后为 `0:96:aad8423b`）。
+- 《富爸爸穷爸爸》`lastLineKey` 由旧 hash 更新为 `6:0:d45c9f57`（entries 仍为空）。
+- 新增《校园风流霸王》store（清空后停在书首页「封面」，entries 为空）。其他 store 文件未动。
+
+### 15.7 本轮改动文件与未验证项
+- 改动：`ReaderHook.java`（重写，1.4.0）、`CopyOverlay.java`（清空按钮/确认框/触控放行）、`CopyStore.java`（`clear()`）、`AndroidManifest.xml`、`strings.xml`、`app/build.gradle`；已同步到 `repo\module\`。
+- 未验证：点输入行选行（`selectInputAt`，旧功能未改动）；`bx.ay.L` 菜单屏蔽（hook 已装，未构造出触发场景）；`restartFromBookStart` 的 500ms「已在书首」快速分支（两次清空都走了 i0 发布路径，效果一致）；15:09 一次「书架点开书后 0.8 秒按组合键落回桌面」的未解释现象（进程存活、无 crash、`wm_pause_activity userLeaving=true`），本轮 3 次重测未复现，未改代码。
+- 新增坑：1.4.0 开书先发占位页，必须判 `mt.p.s`；页面发布是 `bx.sb.i0` 不是 `h0`；`vy.x2` 不再是路由 dispose；`su 0 -c` 里嵌 `for` 循环引号在 PowerShell→adb 容易被吞，逐条命令读取更稳。

@@ -1,5 +1,7 @@
 # 资产索引 · Legado 抄书模块（单一入口）
 
+> **2026-12-30 更新（v0.2.0 / 抄书证道）**：本索引正文是 2026-12-22 v0.1.2 交接时的快照。之后模块应用名改为「抄书证道」（包名 `com.seashell.legadocopy` 不变），已适配 Legado Vox **1.4.0 / 10028**，并新增「清空抄书记录」按钮。最新内容看：`README.md` 第 15 节、`验证报告-第四轮-20261230.md`、`MAPPING.md`（1.4.0 映射，1.2.0 移入历史）、`../evidence/76`–`96`。APK：38651 字节，sha256 `de4a75cd…`（0.2.0 / versionCode 4）。
+
 **交接根目录（唯一入口）**
 ```
 C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\handoff

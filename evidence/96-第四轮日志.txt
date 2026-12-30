@@ -1,0 +1,99 @@
+第四轮真机日志摘录（2026-12-30，设备 f2cf833f，Legado Vox 1.4.0 / 10028，模块 0.2.0 / versionCode 4）
+命令：adb -s f2cf833f logcat -d -s LegadoCopy:V
+说明：手机 logcat 环形缓冲很小，每步验证后立即抓取；以下为各步骤当时抓到的原文（部分前段日志仅保留了摘要行）。
+
+=== 15:01-15:07 前段（安装 0.2.0、force-stop 后启动、进入抄书、输入、自动换行、翻页、退出、再进入跳回、清空确认） ===
+page window hook installed on bx.sb.i0
+reader hooks installed for obfuscated 1.4.0
+reader attached, pageWindow=false / system reader active=true
+copy combination detected -> copy mode entered
+copy layout: sourceLines=8, subPages=3（进入键盘后 4）
+active line required=..., text=了李长湖身上。
+输入 ab -> 红字；填满 abcdefg -> 自动进入下一行 李木田正待任
+回车 -> manual next line -> active line 起，陆江仙隐隐约
+左滑 -> 抄书子页翻页；末页 -> 原书翻页（下一页 source[0] 华纪要秘旨》交）
+copy mode exited
+copy mode enter: jumping reader to last position 0:88 -> requested reader jump chapter=0, pos=88? / ignored placeholder reader page -> copy mode enter: reader reached last copy page -> copy mode entered（落回 冷的女声在耳边响）
+overlay touch on clear button x=1263.0, y=204.0 -> clear button clicked -> AlertDialog（清空抄书记录 / 清空后，这本书将从第一页第一行重新开始抄。/ 取消 / 清空并从头开始）
+取消：无副作用，键盘恢复
+确认：copy record cleared by user -> copy record cleared, restarting from book start (chapter 0, pos 0) -> requested reader jump chapter=0, pos=0 -> ignored placeholder reader page -> copy mode enter: reached book start page -> copy layout: sourceLines=1? （第1章 初入 首行）-> copy mode entered
+清空后 store：{"version":1,"lastLineKey":"0:0:69c1f42d","entries":[]}
+
+=== 15:13:35 重开《富爸爸穷爸爸》 ===
+12-30 15:13:35.253 13271 13271 I LegadoCopy: reader attached, pageWindow=false
+12-30 15:13:35.271  1849  1849 I LegadoCopy: system reader active=true
+（阅读页：第3章 第二课 为什么要教授财务知识，7.9%）
+
+=== 15:13:59 在《富爸爸穷爸爸》按组合键（旧记录 6:0:14081674，1.2.0 时代 hash） ===
+12-30 15:13:59.194  1849  5639 I LegadoCopy: copy combination detected
+12-30 15:13:59.204 13271 13271 I LegadoCopy: copy mode enter: jumping reader to last position 6:0
+12-30 15:13:59.208 13271 13271 I LegadoCopy: requested reader jump chapter=6, pos=0
+12-30 15:13:59.236 13271 13271 I LegadoCopy: ignored placeholder reader page
+12-30 15:13:59.303  1849  5639 I LegadoCopy: copy combination released
+12-30 15:13:59.430 13271 13271 I LegadoCopy: jumped reader page does not contain last copy line
+12-30 15:13:59.454 13271 13271 I LegadoCopy: jumped reader page does not contain last copy line
+12-30 15:13:59.492 13271 13271 I LegadoCopy: jumped reader page does not contain last copy line
+12-30 15:14:00.020 13271 13271 I LegadoCopy: jumped reader page does not contain last copy line
+12-30 15:14:02.710 13271 13271 I LegadoCopy: copy jump timed out, entering on current page
+12-30 15:14:02.731 13271 13271 I LegadoCopy: source[0] baseline=410.448, advance=274.6073, text=第3章　第二课　为什么要教授财务知识
+12-30 15:14:02.731 13271 13271 I LegadoCopy: source[1] baseline=685.0553, advance=276.01855, text=　　1990年，迈克
+...
+12-30 15:14:02.732 13271 13271 I LegadoCopy: copy layout: sourceLines=10, subPages=3
+12-30 15:14:02.732 13271 13271 I LegadoCopy: active line required=18, review=false, text=第3章　第二课　为什么要教授财务知识
+12-30 15:14:02.742 13271 13271 I LegadoCopy: copy mode entered
+（结论：确实跳到了第 6 章章首，但 1.2.0 记录的 hash 与 1.4.0 版标题行 hash 不同，3.5 秒后在当前页进入；进入后 store lastLineKey 更新为 6:0:d45c9f57）
+
+=== 15:15:50 退出 ===
+12-30 15:15:50.549  1849  5034 I LegadoCopy: copy combination detected
+12-30 15:15:50.560 13271 13271 I LegadoCopy: copy mode exited
+
+=== 15:16:15 点《玄鉴仙族》0.5 秒后按组合键（此时页面已发布，直接进入并定位 active line） ===
+12-30 15:16:15.582 13271 13271 I LegadoCopy: reader attached, pageWindow=false
+12-30 15:16:15.660  1849  1849 I LegadoCopy: system reader active=true
+12-30 15:16:15.969  1849  5034 I LegadoCopy: copy combination detected
+12-30 15:16:16.016 13271 13271 I LegadoCopy: source[0] baseline=498.14398, advance=281.5146, text=华纪要秘旨》交
+12-30 15:16:16.017 13271 13271 I LegadoCopy: copy layout: sourceLines=9, subPages=3
+12-30 15:16:16.017 13271 13271 I LegadoCopy: active line required=8, review=false, text=起，陆江仙隐隐约
+12-30 15:16:16.026 13271 13271 I LegadoCopy: copy mode entered
+
+=== 15:17:16 新书《校园风流霸王》（无 store 文件）点开后 0.35 秒按组合键：占位页等待路径 ===
+12-30 15:17:16.486 13271 13271 I LegadoCopy: reader attached, pageWindow=false
+12-30 15:17:16.703  1849  5636 I LegadoCopy: copy combination detected
+12-30 15:17:16.746 13271 13271 I LegadoCopy: copy mode enter: waiting for real reader page
+12-30 15:17:16.808  1849  5636 I LegadoCopy: copy combination released
+12-30 15:17:17.484 13271 13271 I LegadoCopy: ignored placeholder reader page
+12-30 15:17:17.548 13271 13271 I LegadoCopy: ignored placeholder reader page
+12-30 15:17:18.624 13271 13271 I LegadoCopy: copy mode enter: reader page ready
+12-30 15:17:18.635 13271 13271 I LegadoCopy: copy layout: sourceLines=9, subPages=3
+12-30 15:17:18.635 13271 13271 I LegadoCopy: active line required=8, review=false, text=海里记住的修炼方
+12-30 15:17:18.643 13271 13271 I LegadoCopy: copy mode entered
+12-30 15:17:20.929 13271 13271 I LegadoCopy: copy layout: sourceLines=9, subPages=4
+12-30 15:17:20.929 13271 13271 I LegadoCopy: keyboard height=1210, subPages=4
+
+=== 15:17:48 - 15:18:03 该书点清空按钮 → 确认 ===
+12-30 15:17:48.237 13271 13271 I LegadoCopy: overlay touch on clear button x=1263.0, y=204.0
+12-30 15:17:48.239 13271 13271 I LegadoCopy: clear button clicked
+12-30 15:18:00.824 13271 13271 I LegadoCopy: copy record cleared by user
+12-30 15:18:00.827 13271 13271 I LegadoCopy: copy record cleared, restarting from book start (chapter 0, pos 0)
+12-30 15:18:00.830 13271 13271 I LegadoCopy: requested reader jump chapter=0, pos=0
+12-30 15:18:00.876 13271 13271 I LegadoCopy: ignored placeholder reader page
+12-30 15:18:03.404 13271 13271 I LegadoCopy: copy mode enter: reached book start page
+12-30 15:18:03.407 13271 13271 I LegadoCopy: copy layout: sourceLines=1, subPages=1
+12-30 15:18:03.407 13271 13271 I LegadoCopy: active line required=2, review=false, text=封面
+12-30 15:18:03.415 13271 13271 I LegadoCopy: copy mode entered
+12-30 15:18:03.655 13271 13271 I LegadoCopy: copy layout: sourceLines=1, subPages=1
+12-30 15:18:03.655 13271 13271 I LegadoCopy: active line required=2, review=false, text=封面
+
+=== 15:18:11 - 15:18:13 已在书首页（0:0「封面」）再次点清空并确认 ===
+12-30 15:18:11.500 13271 13271 I LegadoCopy: overlay touch on clear button x=1263.0, y=204.0
+12-30 15:18:11.502 13271 13271 I LegadoCopy: clear button clicked
+12-30 15:18:13.035 13271 13271 I LegadoCopy: copy record cleared by user
+12-30 15:18:13.037 13271 13271 I LegadoCopy: copy record cleared, restarting from book start (chapter 0, pos 0)
+12-30 15:18:13.040 13271 13271 I LegadoCopy: requested reader jump chapter=0, pos=0
+12-30 15:18:13.076 13271 13271 I LegadoCopy: ignored placeholder reader page
+12-30 15:18:13.109 13271 13271 I LegadoCopy: copy mode enter: reached book start page
+12-30 15:18:13.112 13271 13271 I LegadoCopy: copy layout: sourceLines=1, subPages=1
+12-30 15:18:13.112 13271 13271 I LegadoCopy: active line required=2, review=false, text=封面
+12-30 15:18:13.115 13271 13271 I LegadoCopy: copy mode entered
+12-30 15:18:13.519 13271 13271 I LegadoCopy: copy layout: sourceLines=1, subPages=1
+12-30 15:18:13.519 13271 13271 I LegadoCopy: active line required=2, review=false, text=封面

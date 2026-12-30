@@ -56,6 +56,12 @@ final class CopyStore {
         lastLineKey = key;
     }
 
+    /** Clears this book's saved copy progress so copying restarts from the first line. */
+    synchronized void clear() {
+        texts.clear();
+        lastLineKey = "";
+    }
+
     void saveAsync() {
         final Snapshot snapshot = snapshot();
         IO.execute(() -> write(snapshot));

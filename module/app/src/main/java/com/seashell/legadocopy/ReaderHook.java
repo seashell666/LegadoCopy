@@ -17,7 +17,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/** Hook mapping for the obfuscated Legado Vox 1.2.0 (10023) installed on the phone. */
+/** Hook mapping for the obfuscated Legado Vox 1.4.0 (10028) installed on the phone. */
 final class ReaderHook {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static Object controller;
@@ -33,6 +33,8 @@ final class ReaderHook {
     private static ClassLoader appClassLoader;
     private static Class<?> textElementClass;
     private static String pendingEnterKey;
+    private static boolean pendingEnterFirst;
+    private static boolean pendingEnterAny;
 
     private ReaderHook() {}
 
@@ -54,12 +56,11 @@ final class ReaderHook {
     static void install(final XC_LoadPackage.LoadPackageParam lpparam) {
         appClassLoader = lpparam.classLoader;
         final Class<?> controllerClass = XposedHelpers.findClass("bx.sb", appClassLoader);
-        final Class<?> sessionClass = XposedHelpers.findClass("bx.u00", appClassLoader);
+        final Class<?> sessionClass = XposedHelpers.findClass("bx.a10", appClassLoader);
         final Class<?> windowClass = XposedHelpers.findClass("mt.t", appClassLoader);
-        final Class<?> backgroundClass = XposedHelpers.findClass("bx.i00", appClassLoader);
+        final Class<?> backgroundClass = XposedHelpers.findClass("bx.p00", appClassLoader);
         final Class<?> attachLambdaClass = XposedHelpers.findClass("bx.sa", appClassLoader);
         final Class<?> disposeLambdaClass = XposedHelpers.findClass("a2.u0", appClassLoader);
-        final Class<?> routeDisposeClass = XposedHelpers.findClass("vy.x2", appClassLoader);
         textElementClass = XposedHelpers.findClass("mt.i", appClassLoader);
 
         // bx.sa(case 2) is onComposeRendererAttached: it publishes surface.attached and registers render.
@@ -77,7 +78,7 @@ final class ReaderHook {
             }
         });
 
-        // a2.u0(case 7) is renderer disposal; vy.x2 is the whole reader route disposal.
+        // a2.u0(case 7) is the DisposableEffect onDispose (onComposeRendererDetached).
         XposedHelpers.findAndHookMethod(disposeLambdaClass, "a", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
@@ -88,55 +89,57 @@ final class ReaderHook {
                 } catch (Throwable ignored) {}
             }
         });
-        XposedHelpers.findAndHookMethod(routeDisposeClass, "a", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                try {
-                    Object owner = XposedHelpers.getObjectField(param.thisObject, "e");
-                    if (owner == controller) MAIN.post(ReaderHook::detach);
-                } catch (Throwable ignored) {}
-            }
-        });
 
-        // sb.a0() is toggleMenu. The overlay itself handles all touches while copying.
-        XposedHelpers.findAndHookMethod(controllerClass, "a0", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                if (overlay != null) param.setResult(null);
-            }
-        });
-
-        // sb.h0(mt.t) publishes a new ReaderPageWindow.
-        XposedHelpers.findAndHookMethod(controllerClass, "h0", windowClass, new XC_MethodHook() {
+        // sb.i0(mt.t) publishes a new ReaderPageWindow (1.4.0; 1.2.0 called it h0).
+        XC_MethodHook publishHook = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
-                if (controller != param.thisObject) return;
-                pageWindow = param.args[0];
-                if (pendingEnterKey != null) {
-                    if (CopyOverlay.pageHasLineKey(pageWindow, textElementClass, pendingEnterKey)) {
-                        pendingEnterKey = null;
-                        if (overlay == null) {
-                            CopyModule.log("copy mode enter: reader reached last copy page");
-                            enterOverlay(pageWindow);
-                        }
-                    } else {
-                        CopyModule.log("jumped reader page does not contain last copy line");
-                    }
-                    return;
-                }
-                if (overlay != null && !turning) overlay.onExternalWindow(pageWindow);
+                onPageWindowPublished(param.thisObject, param.args[0]);
             }
-        });
-        // u00.e(bx.i00) publishes ReaderBackgroundState.
+        };
+        boolean publishHooked = false;
+        for (String name : new String[]{"i0", "h0"}) {
+            try {
+                XposedHelpers.findAndHookMethod(controllerClass, name, windowClass, publishHook);
+                publishHooked = true;
+                CopyModule.log("page window hook installed on bx.sb." + name);
+                break;
+            } catch (Throwable ignored) {}
+        }
+        if (!publishHooked) {
+            CopyModule.error("page window hook not found (bx.sb.i0)", new IllegalStateException("missing"));
+        }
+
+        // a10.e(bx.p00) publishes ReaderBackgroundState (submitBackground).
         XposedHelpers.findAndHookMethod(sessionClass, "e", backgroundClass, new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
+                if (session == null) session = param.thisObject;
                 if (session == param.thisObject) {
                     background = param.args[0];
                     if (overlay != null) overlay.setReaderBackground(background);
                 }
             }
         });
+
+        // ReadBookViewModel.L(intent): swallow menu toggles while the copy overlay is up.
+        // The overlay itself handles all touches; this only guards non-touch toggles.
+        try {
+            final Class<?> intentClass = XposedHelpers.findClass("bx.gq", appClassLoader);
+            final Class<?> toggleMenuClass = XposedHelpers.findClass("bx.yp", appClassLoader);
+            XposedHelpers.findAndHookMethod(XposedHelpers.findClass("bx.ay", appClassLoader), "L", intentClass,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            if (overlay != null && param.args[0] != null &&
+                                    toggleMenuClass.isInstance(param.args[0])) {
+                                param.setResult(null);
+                            }
+                        }
+                    });
+        } catch (Throwable t) {
+            CopyModule.error("menu toggle guard not installed", t);
+        }
 
         final Class<?> mainActivity = XposedHelpers.findClass("io.legado.app.ui.main.MainActivity", appClassLoader);
         XposedHelpers.findAndHookMethod(mainActivity, "onKeyDown", int.class, KeyEvent.class,
@@ -191,7 +194,7 @@ final class ReaderHook {
                 if (activity == param.thisObject) detach();
             }
         });
-        CopyModule.log("reader hooks installed for obfuscated 1.2.0");
+        CopyModule.log("reader hooks installed for obfuscated 1.4.0");
     }
 
     private static void attach(Object newController) {
@@ -200,7 +203,9 @@ final class ReaderHook {
             session = XposedHelpers.getObjectField(controller, "c");
             activity = (Activity) XposedHelpers.getObjectField(controller, "a");
             Object uiState = XposedHelpers.getObjectField(session, "Z");
-            pageWindow = XposedHelpers.getObjectField(uiState, "a");
+            Object window = XposedHelpers.getObjectField(uiState, "a");
+            // 1.4.0 may publish a "加载数据中…" placeholder before the real page arrives.
+            pageWindow = isPlaceholderWindow(window) ? null : window;
             background = XposedHelpers.getObjectField(uiState, "c");
             attached = true;
             foreground = true;
@@ -222,7 +227,7 @@ final class ReaderHook {
     }
 
     private static void detach() {
-        pendingEnterKey = null;
+        clearPendingEnter();
         closeOverlay();
         attached = false;
         MAIN.removeCallbacks(heartbeat);
@@ -246,19 +251,105 @@ final class ReaderHook {
         try { activity.sendBroadcast(state); } catch (Throwable ignored) {}
     }
 
+    /** True while the reader is showing its "loading data" placeholder instead of a real page. */
+    private static boolean isPlaceholderWindow(Object window) {
+        if (window == null) return true;
+        try {
+            Object page = XposedHelpers.getObjectField(window, "b");
+            if (page == null) return true;
+            try {
+                Object placeholder = XposedHelpers.getObjectField(page, "s");
+                if (placeholder instanceof Boolean) return (Boolean) placeholder;
+            } catch (Throwable ignored) {
+                // 1.2.0 had no isPlaceholder flag; fall back to the loading text.
+            }
+            Object text = XposedHelpers.getObjectField(page, "c");
+            if (text instanceof String) {
+                String value = ((String) text).trim();
+                if (value.equals("加载数据中…") || value.equals("加载数据中...") || value.equals("正在加载…")) {
+                    return true;
+                }
+                if (activity != null) {
+                    try {
+                        int id = activity.getResources().getIdentifier(
+                                "data_loading", "string", CopyModule.TARGET_PACKAGE);
+                        if (id != 0 && value.equals(activity.getString(id).trim())) return true;
+                    } catch (Throwable ignored) {}
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isWindowAtBookStart(Object window) {
+        if (window == null) return false;
+        try {
+            Object page = XposedHelpers.getObjectField(window, "b");
+            if (page == null) return false;
+            Object id = XposedHelpers.getObjectField(page, "a");
+            int chapterIndex = XposedHelpers.getIntField(id, "a");
+            int pageIndex = XposedHelpers.getIntField(id, "b");
+            return chapterIndex == 0 && pageIndex == 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean hasPendingEnter() {
+        return pendingEnterKey != null || pendingEnterFirst || pendingEnterAny;
+    }
+
+    private static void clearPendingEnter() {
+        pendingEnterKey = null;
+        pendingEnterFirst = false;
+        pendingEnterAny = false;
+    }
+
+    private static void onPageWindowPublished(Object owner, Object window) {
+        if (owner != controller || window == null) return;
+        if (isPlaceholderWindow(window)) {
+            CopyModule.log("ignored placeholder reader page");
+            return;
+        }
+        pageWindow = window;
+        if (pendingEnterFirst) {
+            if (isWindowAtBookStart(window)) {
+                pendingEnterFirst = false;
+                CopyModule.log("copy mode enter: reached book start page");
+                if (overlay == null) enterOverlay(window);
+            }
+            return;
+        }
+        if (pendingEnterKey != null) {
+            if (CopyOverlay.pageHasLineKey(window, textElementClass, pendingEnterKey)) {
+                pendingEnterKey = null;
+                CopyModule.log("copy mode enter: reader reached last copy page");
+                if (overlay == null) enterOverlay(window);
+            } else {
+                CopyModule.log("jumped reader page does not contain last copy line");
+            }
+            return;
+        }
+        if (pendingEnterAny) {
+            pendingEnterAny = false;
+            CopyModule.log("copy mode enter: reader page ready");
+            if (overlay == null) enterOverlay(window);
+            return;
+        }
+        if (overlay != null && !turning) overlay.onExternalWindow(window);
+    }
+
     private static void toggleCopyMode() {
         if (!attached || activity == null) return;
         if (overlay != null) {
             closeOverlay();
             return;
         }
-        if (pendingEnterKey != null) {
-            pendingEnterKey = null;
+        if (hasPendingEnter()) {
+            clearPendingEnter();
             CopyModule.log("copy mode enter cancelled");
-            return;
-        }
-        if (pageWindow == null) {
-            CopyModule.log("copy mode ignored: no page window");
             return;
         }
         String lastKey = "";
@@ -267,27 +358,80 @@ final class ReaderHook {
         } catch (Throwable t) {
             CopyModule.error("read copy store failed", t);
         }
+        if (pageWindow == null) {
+            // The reader is still on its loading placeholder. Wait for the real page;
+            // if there is saved progress, jump to it right away.
+            if (lastKey != null && !lastKey.isEmpty()) {
+                int[] position = CopyOverlay.parseLineKey(lastKey);
+                if (position != null) {
+                    jumpToLastLine(lastKey, position[0], position[1]);
+                    return;
+                }
+            }
+            pendingEnterAny = true;
+            CopyModule.log("copy mode enter: waiting for real reader page");
+            MAIN.postDelayed(() -> {
+                if (pendingEnterAny) {
+                    pendingEnterAny = false;
+                    CopyModule.log("copy enter timed out: reader has no real page");
+                }
+            }, 3000L);
+            return;
+        }
         if (lastKey != null && !lastKey.isEmpty()
                 && !CopyOverlay.pageHasLineKey(pageWindow, textElementClass, lastKey)) {
             int[] position = CopyOverlay.parseLineKey(lastKey);
             if (position != null) {
-                // The reader is on another page: jump back to the last copy position in
-                // the book and enter copy mode as soon as that page is published.
-                pendingEnterKey = lastKey;
-                CopyModule.log("copy mode enter: jumping reader to last position " +
-                        position[0] + ":" + position[1]);
-                jumpToPosition(position[0], position[1]);
-                MAIN.postDelayed(() -> {
-                    if (pendingEnterKey != null) {
-                        CopyModule.log("copy jump timed out, entering on current page");
-                        pendingEnterKey = null;
-                        if (overlay == null && attached && pageWindow != null) enterOverlay(pageWindow);
-                    }
-                }, 2000L);
+                jumpToLastLine(lastKey, position[0], position[1]);
                 return;
             }
         }
         enterOverlay(pageWindow);
+    }
+
+    private static void jumpToLastLine(String key, int chapterIndex, int chapterPos) {
+        pendingEnterKey = key;
+        CopyModule.log("copy mode enter: jumping reader to last position " + chapterIndex + ":" + chapterPos);
+        jumpToPosition(chapterIndex, chapterPos);
+        MAIN.postDelayed(() -> {
+            if (pendingEnterKey != null) {
+                CopyModule.log("copy jump timed out, entering on current page");
+                pendingEnterKey = null;
+                if (overlay == null && attached && pageWindow != null) enterOverlay(pageWindow);
+            }
+        }, 3500L);
+    }
+
+    /** Called by the overlay after the user confirmed clearing this book's copy record. */
+    static void restartFromBookStart(CopyOverlay old) {
+        if (overlay == old) overlay = null;
+        try {
+            if (activity != null) {
+                ViewGroup content = activity.findViewById(android.R.id.content);
+                if (content != null) content.removeView(old);
+            }
+        } catch (Throwable t) {
+            CopyModule.error("remove cleared overlay failed", t);
+        }
+        if (!attached) return;
+        clearPendingEnter();
+        pendingEnterFirst = true;
+        CopyModule.log("copy record cleared, restarting from book start (chapter 0, pos 0)");
+        jumpToPosition(0, 0);
+        MAIN.postDelayed(() -> {
+            if (pendingEnterFirst && overlay == null && pageWindow != null && isWindowAtBookStart(pageWindow)) {
+                pendingEnterFirst = false;
+                CopyModule.log("copy mode enter: already at book start page");
+                enterOverlay(pageWindow);
+            }
+        }, 500L);
+        MAIN.postDelayed(() -> {
+            if (pendingEnterFirst) {
+                pendingEnterFirst = false;
+                CopyModule.log("book start jump timed out, entering on current page");
+                if (overlay == null && attached && pageWindow != null) enterOverlay(pageWindow);
+            }
+        }, 3000L);
     }
 
     private static void enterOverlay(Object window) {
@@ -315,11 +459,11 @@ final class ReaderHook {
     static void jumpToPosition(int chapterIndex, int chapterPos) {
         if (controller == null) return;
         try {
-            Object yx = XposedHelpers.getObjectField(controller, "b");
+            Object viewModel = XposedHelpers.getObjectField(controller, "b");
             Class<?> qjClass = XposedHelpers.findClass("bx.qj", appClassLoader);
             Object event = qjClass.getConstructor(int.class, int.class, boolean.class)
                     .newInstance(chapterIndex, chapterPos, false);
-            XposedHelpers.callMethod(yx, "L", event);
+            XposedHelpers.callMethod(viewModel, "L", event);
             CopyModule.log("requested reader jump chapter=" + chapterIndex + ", pos=" + chapterPos);
         } catch (Throwable t) {
             CopyModule.error("reader jump failed", t);
@@ -328,7 +472,7 @@ final class ReaderHook {
 
     private static void closeOverlay() {
         if (overlay == null) return;
-        pendingEnterKey = null;
+        clearPendingEnter();
         CopyOverlay old = overlay;
         overlay = null;
         try { old.ensureReaderPage(); } catch (Throwable t) { CopyModule.error("sync reader page on exit failed", t); }
