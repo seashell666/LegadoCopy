@@ -1,0 +1,50 @@
+【v0.9.1 清空按钮回退小胶囊 · 日志 / 像素 / 数据核对】
+
+一、版本与 APK
+com.seashell.legadocopy  versionCode=19  versionName=0.9.1  lastUpdateTime=2026-12-31 04:54:21
+APK: copy-mode\module\app\build\outputs\apk\release\app-release.apk
+大小 214611 字节
+MD5    E507038DAA30127E64119DE820B24F3F
+SHA256 E66BF4702EAB724B6754B63CB4DD340AC8F0C6A0D2C7B625A152192C3792DAC1
+
+二、日志（adb logcat -s LegadoCopy，设备 04:5x）
+--- 第 1 次进入：排期 / 快淡 / 隐藏 ---
+12-31 04:54:35.213 21364 21364 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms, alpha=0.5
+12-31 04:54:35.214 21364 21364 I LegadoCopy: copy mode entered
+12-31 04:54:42.912 21364 21364 I LegadoCopy: clear button quick fade start, duration=300ms
+12-31 04:54:43.236 21364 21364 I LegadoCopy: clear button faded out and hidden
+实测：排期→快淡开始 7.699s（=7700ms），快淡开始→隐藏 324ms（含末帧回调，动画 300ms）。
+
+--- 第 2 次进入：点击右上角小胶囊 ---
+12-31 04:55:11.513 21364 21364 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms, alpha=0.5
+12-31 04:55:13.023 21364 21364 I LegadoCopy: overlay touch on clear button x=1340.0, y=200.0
+12-31 04:55:13.025 21364 21364 I LegadoCopy: clear button clicked
+→ 弹出「清空抄书记录」确认框（仅标题/正文沿用旧文案，见 evidence 225），按 BACK 取消，未点「清空并从头开始」。
+
+--- 第 3 次进入：复核 7.7s / 0.3s ---
+12-31 04:55:23.424 21364 21364 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms, alpha=0.5
+12-31 04:55:31.124 21364 21364 I LegadoCopy: clear button quick fade start, duration=300ms
+12-31 04:55:31.447 21364 21364 I LegadoCopy: clear button faded out and hidden
+实测：7.700s，323ms。
+
+--- 第 4 次进入（设备端定时截快淡帧）---
+12-31 04:55:50.784 21364 21364 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms, alpha=0.5
+12-31 04:55:58.485 21364 21364 I LegadoCopy: clear button quick fade start, duration=300ms
+12-31 04:55:58.813 21364 21364 I LegadoCopy: clear button faded out and hidden
+实测：7.701s，328ms。
+
+三、像素核对（按钮框 1268,165 - 1412,239；粉底 #F8E3E6 = 248,227,230）
+- 保持期（c-hold-early.png）：文字最深像素 (152,141,143)；填充最亮 (249,232,234)；与背景有差异像素 9646。
+  说明：胶囊背景 0x59FFFFFF（alpha 0.349）+ 文字 0xE6222222=(34,34,34) alpha 0.902，叠在 #F8E3E6 上、View alpha=0.5 时理论值：
+  填充 R=0.5*(0.349*255+0.651*248)+0.5*248≈249.2；文字 R=0.5*(0.902*34+0.098*(0.349*255+0.651*248))+0.5*248≈151.6（G≈140.4、B≈142.0）
+  → 实测填充 (249,232,234)、文字 (152,141,143)，与 alpha=0.5 理论完全一致。
+- 快淡中（d-fade-mid.png）：文字最深 (210,193,196)，差异像素 1705（约为保持期的 18%），明显变淡但仍在 → 处于 300ms 快淡中段。
+- 消失后（c-gone.png）：整框像素全是 (248,227,230)，差异像素 0。
+
+四、数据安全
+测前备份 copy-mode\v090\store-before\ 4 个 JSON；测后设备 store md5 逐项一致：
+9c394db1fa94995e77bd148f7f78a41a  2d22b5898249caec828e81f6ff07a4f9d75b71094ecc1c47e4e96621f9a873ee.json
+61a6299bd6e72088b1f8e1fb98f76a86  3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+1e0c139ec47b192a2d54f7446c882128  d8a709d1d08e482e22ebf135033a0c77c2891d68011f0e26d10018a535c3b0f7.json
+6976ac3db7c60cfc35c8834c1fbc4b3c  f7bbf84f1caf1a67d44c226aad1a5a4f4dca97f1335212cb0ca13e119e7b893c.json
+测试未输入文字、未确认清空；设备已退出抄书回到阅读页（evidence 227）。

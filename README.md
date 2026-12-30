@@ -755,3 +755,20 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 - 真机验证（小米11 1440×3200）：四套均截「静止 / 按下 0.3s / 拖到右侧 / 松手 0.8s」，水波按下出现、拖动跟手、松手消退（evidence 207–216）；真实 `input swipe` 点清空按钮仍走通「overlay touch → clear button clicked → 确认对话框」（BACK 取消未清空，evidence 219）；7.7s 保持 + 0.3s 快淡未改。
 - 数据收尾：测前备份 `v090\store-before\` 已还原并逐项 md5 校验一致（`9c394db1… / 61a6299b… / 1e0c139e… / 6976ac3d…`）；临时 `glass_style` 文件删除；设备回阅读页非抄书态（evidence 220–221）。
 - 待定：**等贝壳从 4 套里选 1 套**再固化正式默认并出正式版 APK；水波连续动效目前为两帧真机静态验证，必要时可补录 2–3s 屏幕视频。历史遗留不变（重启自启根因、删字恢复回归、静止 CPU、中文整句 commit、夜间/EInk 底色）。
+
+## 29. 第十七轮：清空按钮回到 v0.2.0 原始小胶囊 + 文案【清空】+ 初始透明度减半 + 7.7s/0.3s（2026-12-31，v0.9.1）
+
+完整记录见 **`docs\验证报告-第十七轮-20261231.md`**，证据 `evidence\223`–`228`。
+
+- 需求（贝壳最新）：废弃第十六轮四套液态玻璃候选方案；【清空抄书记录】按钮回到最初始（v0.2.0）的大小和位置（右上角 11sp 小胶囊），文案改为【清空】，整体初始透明度减半（`alpha 0.5`，不留意时几乎察觉不到），进入抄书后保持 7.7 秒，再用 0.3 秒迅速淡化消失；抄书配色保持 v0.9.0 定稿（原文/抄对 `#E60012` 中国红、抄错 `#6F2DA8` 葡萄紫、光标中国红、底色 `#F8E3E6`）。
+- 实现（`CopyOverlay.java`）：
+  - 删掉 `LiquidGlassButton.java`（module 与 repo 均已删除，不再使用）；`addClearButton()` 改回 `TextView`：文案 `"清空"`、`11sp`、`0xE6222222`、padding 10dp/4dp、`GradientDrawable` 圆角 13dp/填充 `0x59FFFFFF`/描边 `max(1,dp(1)/2)` `0x4D222222`；`WRAP_CONTENT`、`Gravity.TOP|Gravity.END`、`topMargin=dp(34)`、`rightMargin=dp(8)`；`updateClearButtonPosition()` 只更新 `topMargin=max(statusBarTop,0)+dp(8)`。
+  - 常量：`CLEAR_BUTTON_HOLD_MS=7700L`、`CLEAR_BUTTON_FADE_MS=300L`、`CLEAR_BUTTON_INITIAL_ALPHA=0.5f`；`startClearButtonFade()` 设 `VISIBLE` + `setAlpha(0.5f)` 并排期 7.7s，`runClearButtonFadeOut()` 300ms 线性淡到 0 后 `GONE`。
+  - `versionCode 19` / `versionName "0.9.1"`；APK 214611B，md5 `E507038D…`，sha256 `E66BF470…`，lastUpdateTime 2026-12-31 04:54:21。
+- 真机（小米11 1440×3200，Vox《玄鉴仙族》阅读页进抄书）：
+  - 按钮在右上角章节标题同行右侧（约 x 1268–1412、y 165–239），小胶囊「清空」淡到几乎差点看不见；保持期文字最深 `(152,141,143)`、填充 `(249,232,234)`，与 View alpha 0.5 理论值完全一致（evidence 223、226）。
+  - 日志 04:54:35.213 排期 → 04:54:42.912 快淡开始（+7.699s）→ 04:54:43.236 隐藏（+324ms）；第三次复核 7.700s / 323ms；第四次 7.701s / 328ms。快淡中帧文字 `(210,193,196)`、差异像素 1705（保持期 9646 的约 18%）；消失后整框=粉底 `(248,227,230)`，差异像素 0（evidence 224、226）。
+  - 轻点按钮 `(1340,200)`：`overlay touch on clear button` → `clear button clicked` 弹出「清空抄书记录」确认框（标题/正文沿用旧文案，仅入口按钮文案改【清空】），按 BACK 取消；未确认清空（evidence 225、226）。
+  - 测后 store 4 个 JSON md5 与 `v090\store-before\` 逐项一致；设备已退出抄书回到阅读页非抄书态（evidence 226–227）。
+- Git：v0.9.0-cand 提交 `4932741` 仍在本地（远程 main 仍 `f65ae08`）；v0.9.1 改动（含删除 `LiquidGlassButton.java`）已提交为 v0.9.1。GitHub push 各 IP 仍连接重置/空回复，待网络恢复后补推。
+- 历史遗留未变：重启后模块失效/被自动关闭根因、删字恢复原文/整页原文消失回归、静止 CPU 约 11–16%、中文整句单次 commit 待真实输入法确认、夜间/EInk 底色。

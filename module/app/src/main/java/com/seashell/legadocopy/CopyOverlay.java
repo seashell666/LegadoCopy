@@ -11,6 +11,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -68,14 +69,12 @@ final class CopyOverlay extends FrameLayout {
      * per 2.0s breath still look smooth for a soft fade.
      */
     private static final long CURSOR_FRAME_MS = 50L;
-    /** 「清空抄书记录」按钮：进入抄书后先完整显示 7.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
+    /** 【清空】按钮（v0.9.1，贝壳 2026-12-31 改）：回到 v0.2.0 最初的大小与位置（右上角 11sp 小胶囊），
+     *  文案「清空」，整体初始 alpha 0.5（半透明、不刻意注意几乎察觉不到）；进入抄书后保持 7.7 秒，
+     *  再用 0.3 秒迅速淡出至透明并隐藏。 */
     private static final long CLEAR_BUTTON_HOLD_MS = 7700L;
     private static final long CLEAR_BUTTON_FADE_MS = 300L;
-    /** v0.8.5: 2x text/size, stretched nearly full-width (small equal side gaps), liquid glass look.
-     *  Parked at the very bottom of the screen even while the IME covers it (by request). */
-    private static final float CLEAR_BUTTON_SCALE = 2f;
-    private static final int CLEAR_BUTTON_BOTTOM_GAP_DP = 10;
-    private static final int CLEAR_BUTTON_SIDE_GAP_DP = 12;
+    private static final float CLEAR_BUTTON_INITIAL_ALPHA = 0.5f;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -213,13 +212,20 @@ final class CopyOverlay extends FrameLayout {
     }
 
     private void addClearButton() {
-        LiquidGlassButton button = new LiquidGlassButton(activity);
-        button.setText("清空抄书记录");
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * CLEAR_BUTTON_SCALE);
+        // v0.9.1: 回到 v0.2.0 最初的小胶囊样式 / 11sp 字号 / 右上角位置；文案改「清空」。
+        TextView button = new TextView(activity);
+        button.setText("清空");
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         button.setTextColor(0xE6222222);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)),
-                dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)));
+        button.setPadding(dp(10), dp(4), dp(10), dp(4));
+        button.setIncludeFontPadding(false);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(13));
+        bg.setColor(0x59FFFFFF);
+        bg.setStroke(Math.max(1, dp(1) / 2), 0x4D222222);
+        button.setBackground(bg);
         button.setFocusable(false);
         button.setFocusableInTouchMode(false);
         button.setClickable(true);
@@ -228,29 +234,19 @@ final class CopyOverlay extends FrameLayout {
             confirmClearRecord();
         });
         clearButton = button;
-        // v0.8.5: as long as possible without touching the screen edges, leaving a small
-        // equal gap left and right (12dp), and pinned to the bottom of the screen.
-        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        params.bottomMargin = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
-        params.leftMargin = dp(CLEAR_BUTTON_SIDE_GAP_DP);
-        params.rightMargin = dp(CLEAR_BUTTON_SIDE_GAP_DP);
+        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        params.gravity = Gravity.TOP | Gravity.END;
+        params.topMargin = dp(34);
+        params.rightMargin = dp(8);
         addView(button, params);
     }
 
     private void updateClearButtonPosition() {
         if (clearButton == null) return;
         LayoutParams params = (LayoutParams) clearButton.getLayoutParams();
-        int bottom = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
-        int side = dp(CLEAR_BUTTON_SIDE_GAP_DP);
-        if (params.bottomMargin != bottom || params.leftMargin != side || params.rightMargin != side
-                || params.width != LayoutParams.MATCH_PARENT
-                || params.gravity != (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)) {
-            params.width = LayoutParams.MATCH_PARENT;
-            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            params.bottomMargin = bottom;
-            params.leftMargin = side;
-            params.rightMargin = side;
+        int top = Math.max(statusBarTop, 0) + dp(8);
+        if (params.topMargin != top) {
+            params.topMargin = top;
             clearButton.setLayoutParams(params);
         }
     }
@@ -293,9 +289,10 @@ final class CopyOverlay extends FrameLayout {
         MAIN.removeCallbacks(clearButtonFadeOut);
         clearButton.animate().cancel();
         clearButton.setVisibility(VISIBLE);
-        clearButton.setAlpha(1f);
+        // v0.9.1: 初始整体透明度减半（0.5），静静待在角落里不抢注意力。
+        clearButton.setAlpha(CLEAR_BUTTON_INITIAL_ALPHA);
         CopyModule.log("clear button fade scheduled: hold=" + CLEAR_BUTTON_HOLD_MS
-                + "ms, fade=" + CLEAR_BUTTON_FADE_MS + "ms");
+                + "ms, fade=" + CLEAR_BUTTON_FADE_MS + "ms, alpha=" + CLEAR_BUTTON_INITIAL_ALPHA);
         MAIN.postDelayed(clearButtonFadeOut, CLEAR_BUTTON_HOLD_MS);
     }
 
