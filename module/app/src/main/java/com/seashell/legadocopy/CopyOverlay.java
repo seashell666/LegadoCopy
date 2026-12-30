@@ -49,8 +49,22 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** v0.9.0 抄书配色（贝壳 2026-12-31 改）：原文与抄对的字 = 错字红 CHINA_RED；抄错的字 = 葡萄紫 #6F2DA8；光标仍为中国红。 */
+    /** v0.9.0 抄书配色：葡萄紫 #6F2DA8（v0.10.0 起用于「下一个待抄的原文」高亮；v0.9.0 曾用于抄错字）。 */
     private static final int SOURCE_PURPLE = 0xFF6F2DA8;
+    /**
+     * v0.10.0 preview (贝壳 2026-12-31): 火红候选 4 款，用于原文与抄对的字；抄错字回到原墨色黑，
+     * 下一个待抄的原文单字高亮为葡萄紫。预览期通过 files/legado_copy/red_style 里 1..4 切换，
+     * 缺省候选 1；贝壳选定后写成固定常量并删掉预览切换。
+     */
+    private static final int[] FIRE_RED_CANDIDATES = {
+            0xFFCE3524, // 1 焰舌·朱砂
+            0xFFC23D1F, // 2 炉心·焰橘
+            0xFFC63226, // 3 炬火·正红
+            0xFFB3342A  // 4 余烬·深赤
+    };
+    private static final String[] FIRE_RED_NAMES = {
+            "焰舌·朱砂", "炉心·焰橘", "炬火·正红", "余烬·深赤"
+    };
     /**
      * Copy-mode paper pink (v0.8.0): the reader's own #FFCDCC is a saturated coral pink that
      * fights with the 葡萄紫 source text. While copy mode is active the page body gets its own
@@ -111,6 +125,8 @@ final class CopyOverlay extends FrameLayout {
     private boolean pendingFirstLine = true;
     private int keyboardBottom;
     private int statusBarTop;
+    private int fireRedColor = FIRE_RED_CANDIDATES[0];
+    private int fireRedStyle = 1;
     private TextView clearButton;
     private CaretView caretView;
     private final Runnable clearButtonFadeOut = this::runClearButtonFadeOut;
@@ -123,6 +139,7 @@ final class CopyOverlay extends FrameLayout {
         this.background = background;
         this.store = CopyStore.open(activity);
         this.textElementClass = XposedHelpers.findClass("mt.i", activity.getClassLoader());
+        loadFireRedPreview();
 
         setClickable(true);
         setFocusable(false);
@@ -209,6 +226,23 @@ final class CopyOverlay extends FrameLayout {
 
     private int dp(int value) {
         return Math.max(1, Math.round(value * getResources().getDisplayMetrics().density));
+    }
+
+    /** v0.10.0 preview: files/legado_copy/red_style (1..4) picks the fire-red candidate; absent = 1. */
+    private void loadFireRedPreview() {
+        int style = 1;
+        try {
+            File f = new File(new File(activity.getFilesDir(), "legado_copy"), "red_style");
+            if (f.isFile()) {
+                String raw = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+                int parsed = Integer.parseInt(raw);
+                if (parsed >= 1 && parsed <= FIRE_RED_CANDIDATES.length) style = parsed;
+            }
+        } catch (Throwable ignored) {}
+        fireRedStyle = style;
+        fireRedColor = FIRE_RED_CANDIDATES[style - 1];
+        CopyModule.log("copy fire red style=" + style + "/" + FIRE_RED_CANDIDATES.length
+                + " (" + FIRE_RED_NAMES[style - 1] + ") color=#" + String.format("%06X", fireRedColor & 0xFFFFFF));
     }
 
     private void addClearButton() {
@@ -1244,6 +1278,8 @@ final class CopyOverlay extends FrameLayout {
         SourceLine line = placed.line;
         List<String> input = graphemes(line.input);
         List<Glyph> slots = line.requiredGlyphs();
+        // v0.10.0: 下一个待抄的原文单字（活动行光标所在槽）高亮为葡萄紫；其余原文用火红候选色。
+        int nextSlot = placed.line == activeLine ? caretGraphemeIndex() : -1;
         for (int gi = 0; gi < line.glyphs.size(); gi++) {
             Glyph glyph = line.glyphs.get(gi);
             // Once a slot is copied correctly its original glyph above disappears (the column
@@ -1251,7 +1287,8 @@ final class CopyOverlay extends FrameLayout {
             int slot = gi - line.requiredStart;
             if (slot >= 0 && slot < slots.size() && slot < input.size()
                     && !isWrong(glyph.value, input.get(slot))) continue;
-            Paint paint = paintOriginal(glyph.style);
+            boolean nextTarget = slot >= 0 && slot < slots.size() && slot == nextSlot;
+            Paint paint = paintOriginal(glyph.style, nextTarget);
             canvas.drawText(glyph.value, glyph.left + glyph.glyphOffsetX,
                     placed.originalBaseline + (glyph.baseline - line.baseline), paint);
         }
@@ -1317,18 +1354,19 @@ final class CopyOverlay extends FrameLayout {
         caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
-    /** v0.9.0: source text to copy = the error red (formerly the wrong-input red) #E60012. */
-    private Paint paintOriginal(Object style) {
+    /** v0.10.0: source text = fire-red candidate; the next glyph to copy = 葡萄紫 #6F2DA8. */
+    private Paint paintOriginal(Object style, boolean nextTarget) {
         Paint paint = basePaint(style);
-        paint.setColor(CHINA_RED);
+        paint.setColor(nextTarget ? SOURCE_PURPLE : fireRedColor);
         paint.setAlpha(255);
         return paint;
     }
 
-    /** v0.9.0: correctly copied glyph = #E60012; wrong glyph = grape purple #6F2DA8. */
+    /** v0.10.0: correctly copied glyph = fire-red candidate; wrong glyph = original ink black. */
     private Paint paintTyped(Object style, boolean wrong) {
         Paint paint = basePaint(style);
-        paint.setColor(wrong ? SOURCE_PURPLE : CHINA_RED);
+        if (wrong) return paint;
+        paint.setColor(fireRedColor);
         paint.setAlpha(255);
         return paint;
     }

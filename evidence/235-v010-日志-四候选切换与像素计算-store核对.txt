@@ -1,0 +1,43 @@
+【v0.10.0-cand 四款火焰红候选 + 抄错回原墨黑 + 下一个待抄原文葡萄紫 · 日志 / 像素 / 数据核对】
+
+一、版本与 APK
+com.seashell.legadocopy  versionCode=20  versionName=0.10.0-cand  lastUpdateTime=2026-12-31 05:06:40
+APK: copy-mode\module\app\build\outputs\apk\release\app-release.apk
+大小 215219 字节
+MD5    7E168660BA8B6424C2236EBC2E2D0C42
+SHA256 D119A42A1531B2242506010ABCCBB54050DDCBAB5DFD8B11904D822F77E7127F
+预览期通过 files/legado_copy/red_style (1..4) 切换候选；测完已删除该文件，缺省=候选1。
+
+二、真机切换日志（adb logcat -s LegadoCopy）
+12-31 05:07:34.308  3264  3264 I LegadoCopy: copy fire red style=1/4 (焰舌·朱砂) color=#CE3524
+12-31 05:08:02.266  3264  3264 I LegadoCopy: copy fire red style=2/4 (炉心·焰橘) color=#C23D1F
+12-31 05:08:23.990  3264  3264 I LegadoCopy: copy fire red style=3/4 (炬火·正红) color=#C63226
+12-31 05:08:28.335  3264  3264 I LegadoCopy: copy fire red style=4/4 (余烬·深赤) color=#B3342A
+同一活动行：active line required=6, review=false, text=　　那只河蟹正在
+（输入已抄 4/6「那只河蟹」；光标在第 5 槽 → 下一个待抄原文「正」= 葡萄紫 #6F2DA8；其后的「在」= 候选火红）
+
+三、四张真机截图（cand1..4.png，1440×3200，同一页同一进度、键盘隐藏）
+- 四张截图像素统计完全一致：候选色精确像素各 57176；葡萄紫范围像素各 5392；布局一致（仅文字颜色差异）。
+- 截图实测文字主色与代码色值一致：
+  候选1 #CE3524（206,53,36） 焰舌·朱砂：对比 4.12:1（现红 #E60012 为 3.91），OKLCH 彩度 0.192（比现红 0.238 降 19%）
+  候选2 #C23D1F（194,61,31） 炉心·焰橘：对比 4.30:1，彩度 0.175（降 27%），HSV 色相 11.0° 四款最暖
+  候选3 #C63226（198,50,38） 炬火·正红：对比 4.41:1（+13%），彩度 0.187（降 21%），HSV 色相 4.5°
+  候选4 #B3342A（179,52,42） 余烬·深赤：对比 4.98:1（+27%），彩度 0.165（降 31%），四款最高对比 / 最低彩度
+- 底：荔枝雾粉 #F8E3E6（248,227,230）；葡萄紫 #6F2DA8（111,45,168）；旧中国红 #E60012（230,0,18）本轮截图中出现 0 次。
+
+四、新规则实测（候选4 状态，输入错字 a）
+- 拍照 wrong-a.png：抄对「那只河蟹」仍为候选火红；输入 'a'（错字）为原墨色黑；原文「正在」中「正」保留候选红作参照，「在」变葡萄紫（下一个待抄目标随光标推进）。
+- 像素统计：
+  候选红 #B3342A = 56812 px
+  葡萄紫 #6F2DA8 = 5653 px
+  抄错 'a' 主色 (75,69,69) = 5043 px（= basePaint(style) 阅读器原墨色原 alpha，即之前「原来的那种黑色」，不是纯黑 #000）
+  旧中国红 (230,0,18) = 0 px
+- 行为说明：drawLinePair 按活动行光标 caretGraphemeIndex() 找到下一个槽位，原文该槽位绘制 SOURCE_PURPLE #6F2DA8；抄对后该原文槽位仍按原规则消失；抄错/漏抄槽位原文保留候选红；抄错字自身用 basePaint(style) 原墨色。
+
+五、数据安全
+测前新备份 v010\store-before\（含贝壳 05:00 最新进度，主 JSON 11468B）：
+9c394db1fa94995e77bd148f7f78a41a  2d22b5898249caec828e81f6ff07a4f9d75b71094ecc1c47e4e96621f9a873ee.json
+45bc16fdef3539729c4fdd27b72ced9d  3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json (11468B)
+1e0c139ec47b192a2d54f7446c882128  d8a709d1d08e482e22ebf135033a0c77c2891d68011f0e26d10018a535c3b0f7.json
+6976ac3db7c60cfc35c8834c1fbc4b3c  f7bbf84f1caf1a67d44c226aad1a5a4f4dca97f1335212cb0ca13e119e7b893c.json
+测试输入错字 'a' 后，退出抄书 → force-stop Vox → 用备份覆盖主 JSON → 校验 4 个 JSON md5 全部与备份一致，删除 red_style，重启 Vox 回阅读页非抄书态（evidence 236）。
