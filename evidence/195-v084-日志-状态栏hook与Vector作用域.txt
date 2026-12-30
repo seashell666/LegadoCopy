@@ -1,0 +1,19 @@
+抄书证道 v0.8.4 SystemUI hook 真机日志摘录（小米11 f2cf833f，MIUI 14，Android 13）
+
+[SystemUI 进程重新注入：hook 安装 / 状态栏视图 inflate / 夜间 21:00–04:00 隐藏左侧时钟]
+12-31 03:59:55.099 15201 15201 I LegadoCopy: MIUI status bar hook installed
+12-31 03:59:56.242 15201 15201 I LegadoCopy: status bar view inflated: right area visibility=0
+12-31 03:59:56.243 15201 15201 I LegadoCopy: systemui copy-mode receiver registered
+12-31 03:59:56.667 15201 15201 I LegadoCopy: status bar clock hidden (21:00-04:00 window)
+
+[04:00 后截图 confirmed 左侧时钟恢复显示 4:00（b1.png / 194 对比图），说明隐藏窗为 [21:00, 04:00)，到点自动恢复]
+[进入抄书后右侧容器 system_icon_area 整体 INVISIBLE；退出/离开/强杀后恢复]
+
+[Vector 作用域实际数据库内容]
+$ su 0 -c "sh /data/adb/modules/zygisk_vector/cli scope ls com.seashell.legadocopy"
+APP_PACKAGE                    USER_ID
+--------------------------------------
+android                        0
+com.android.systemui           0
+io.github.autsunset.legadovox  0
+system                         0

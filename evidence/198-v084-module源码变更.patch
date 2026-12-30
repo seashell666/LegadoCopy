@@ -1,0 +1,455 @@
+diff --git a/module/app/build.gradle b/module/app/build.gradle
+index 4322069..d2c6f0c 100644
+--- a/module/app/build.gradle
++++ b/module/app/build.gradle
+@@ -10,8 +10,8 @@ android {
+         applicationId 'com.seashell.legadocopy'
+         minSdk 26
+         targetSdk 34
+-        versionCode 15
+-        versionName "0.8.3"
++        versionCode 16
++        versionName "0.8.4"
+         resourceConfigurations += ['zh']
+     }
+ 
+diff --git a/module/app/src/main/java/com/seashell/legadocopy/CopyModule.java b/module/app/src/main/java/com/seashell/legadocopy/CopyModule.java
+index de70585..2bd2f63 100644
+--- a/module/app/src/main/java/com/seashell/legadocopy/CopyModule.java
++++ b/module/app/src/main/java/com/seashell/legadocopy/CopyModule.java
+@@ -7,8 +7,10 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
+ public final class CopyModule implements IXposedHookLoadPackage {
+     public static final String MODULE_PACKAGE = "com.seashell.legadocopy";
+     public static final String TARGET_PACKAGE = "io.github.autsunset.legadovox";
++    public static final String SYSTEMUI_PACKAGE = "com.android.systemui";
+     public static final String ACTION_READER_STATE = MODULE_PACKAGE + ".READER_STATE";
+     public static final String ACTION_TOGGLE = MODULE_PACKAGE + ".TOGGLE";
++    public static final String ACTION_COPY_MODE_STATE = MODULE_PACKAGE + ".COPY_MODE_STATE";
+     public static final String TAG = "LegadoCopy";
+ 
+     @Override
+@@ -18,6 +20,8 @@ public final class CopyModule implements IXposedHookLoadPackage {
+                 SystemScreenshotHook.install(lpparam);
+             } else if (TARGET_PACKAGE.equals(lpparam.packageName)) {
+                 ReaderHook.install(lpparam);
++            } else if (SYSTEMUI_PACKAGE.equals(lpparam.packageName)) {
++                MiuiStatusBarHook.install(lpparam);
+             }
+         } catch (Throwable t) {
+             XposedBridge.log(TAG + ": install failed: " + android.util.Log.getStackTraceString(t));
+diff --git a/module/app/src/main/java/com/seashell/legadocopy/CopyOverlay.java b/module/app/src/main/java/com/seashell/legadocopy/CopyOverlay.java
+index 2e638fa..28eb32e 100644
+--- a/module/app/src/main/java/com/seashell/legadocopy/CopyOverlay.java
++++ b/module/app/src/main/java/com/seashell/legadocopy/CopyOverlay.java
+@@ -55,9 +55,10 @@ final class CopyOverlay extends FrameLayout {
+      * Copy-mode paper pink (v0.8.0): the reader's own #FFCDCC is a saturated coral pink that
+      * fights with the 葡萄紫 source text. While copy mode is active the page body gets its own
+      * softer, lighter pink instead (the reader header above the body keeps the app's color).
+-     * v0.8.0 previews 4 candidates for 贝壳 to pick; default = 候选1 樱花牛奶 #FFE2EA.
++     * v0.8.1 previews 4 candidates for 贝壳 to pick; v0.8.4 final = 候选3 荔枝雾粉 #F8E3E6
++     * (lowest chroma, least color-adaptation burden for long copy sessions).
+      */
+-    private static final int COPY_BG_PINK = 0xFFFFE2EA;
++    private static final int COPY_BG_PINK = 0xFFF8E3E6;
+     /** Height of the old-pink -> COPY_BG_PINK transition right under the reader header. */
+     private static final float COPY_BG_FADE_PX = 160f;
+     /** Soft "breathing" caret: full cycle length in milliseconds (2000ms = 30 breaths per minute). */
+@@ -68,9 +69,12 @@ final class CopyOverlay extends FrameLayout {
+      * per 2.0s breath still look smooth for a soft fade.
+      */
+     private static final long CURSOR_FRAME_MS = 50L;
+-    /** 「清空抄书记录」按钮：进入抄书后先完整显示 2.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
+-    private static final long CLEAR_BUTTON_HOLD_MS = 2700L;
++    /** 「清空抄书记录」按钮：进入抄书后先完整显示 7.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
++    private static final long CLEAR_BUTTON_HOLD_MS = 7700L;
+     private static final long CLEAR_BUTTON_FADE_MS = 300L;
++    /** v0.8.4: button is blown up 3x and parked bottom-centre, just above the IME. */
++    private static final float CLEAR_BUTTON_SCALE = 3f;
++    private static final int CLEAR_BUTTON_BOTTOM_GAP_DP = 10;
+     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+ 
+     private final Activity activity;
+@@ -191,11 +195,11 @@ final class CopyOverlay extends FrameLayout {
+                 bottom = insets.getSystemWindowInsetBottom();
+                 statusBarTop = insets.getSystemWindowInsetTop();
+             }
++            boolean keyboardChanged = bottom != keyboardBottom;
++            keyboardBottom = bottom;
++            // v0.8.4: the button is parked above the IME, so it must see the fresh keyboardBottom.
+             updateClearButtonPosition();
+-            if (bottom != keyboardBottom) {
+-                keyboardBottom = bottom;
+-                if (originalPage != null) MAIN.post(this::relayoutForKeyboard);
+-            }
++            if (keyboardChanged && originalPage != null) MAIN.post(this::relayoutForKeyboard);
+             return insets;
+         });
+         paperTinted = ReaderHook.applyPaperTint(COPY_BG_PINK);
+@@ -210,16 +214,17 @@ final class CopyOverlay extends FrameLayout {
+     private void addClearButton() {
+         TextView button = new TextView(activity);
+         button.setText("清空抄书记录");
+-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
++        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * CLEAR_BUTTON_SCALE);
+         button.setTextColor(0xE6222222);
+         button.setGravity(Gravity.CENTER);
+-        button.setPadding(dp(10), dp(4), dp(10), dp(4));
++        button.setPadding(dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)),
++                dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)));
+         button.setIncludeFontPadding(false);
+         GradientDrawable bg = new GradientDrawable();
+         bg.setShape(GradientDrawable.RECTANGLE);
+-        bg.setCornerRadius(dp(13));
++        bg.setCornerRadius(dp((int) (13 * CLEAR_BUTTON_SCALE)));
+         bg.setColor(0x59FFFFFF);
+-        bg.setStroke(Math.max(1, dp(1) / 2), 0x4D222222);
++        bg.setStroke(Math.max(1, dp(1) / 2) * (int) CLEAR_BUTTON_SCALE, 0x4D222222);
+         button.setBackground(bg);
+         button.setFocusable(false);
+         button.setFocusableInTouchMode(false);
+@@ -230,18 +235,20 @@ final class CopyOverlay extends FrameLayout {
+         });
+         clearButton = button;
+         LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+-        params.gravity = Gravity.TOP | Gravity.END;
+-        params.topMargin = dp(34);
+-        params.rightMargin = dp(8);
++        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
++        params.bottomMargin = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
+         addView(button, params);
+     }
+ 
+     private void updateClearButtonPosition() {
+         if (clearButton == null) return;
+         LayoutParams params = (LayoutParams) clearButton.getLayoutParams();
+-        int top = Math.max(statusBarTop, 0) + dp(8);
+-        if (params.topMargin != top) {
+-            params.topMargin = top;
++        // "靠屏幕下边居中": bottom of the visible page. When the IME is up that is just above
++        // the keyboard (keyboardBottom is the IME inset height), otherwise it hugs the screen bottom.
++        int bottom = Math.max(keyboardBottom, 0) + dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
++        if (params.bottomMargin != bottom || params.gravity != (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)) {
++            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
++            params.bottomMargin = bottom;
+             clearButton.setLayoutParams(params);
+         }
+     }
+@@ -278,7 +285,7 @@ final class CopyOverlay extends FrameLayout {
+         startClearButtonFade();
+     }
+ 
+-    /** 进入抄书状态后：按钮保持完整显示 2.7 秒，再用 0.3 秒快速淡出并隐藏。 */
++    /** 进入抄书状态后：按钮保持完整显示 7.7 秒，再用 0.3 秒快速淡出并隐藏。 */
+     private void startClearButtonFade() {
+         if (clearButton == null) return;
+         MAIN.removeCallbacks(clearButtonFadeOut);
+diff --git a/module/app/src/main/java/com/seashell/legadocopy/MiuiStatusBarHook.java b/module/app/src/main/java/com/seashell/legadocopy/MiuiStatusBarHook.java
+new file mode 100644
+index 0000000..9fd4f2d
+--- /dev/null
++++ b/module/app/src/main/java/com/seashell/legadocopy/MiuiStatusBarHook.java
+@@ -0,0 +1,191 @@
++package com.seashell.legadocopy;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.graphics.Canvas;
++import android.os.Build;
++import android.os.Handler;
++import android.os.Looper;
++import android.view.View;
++import android.view.ViewParent;
++
++import java.lang.ref.WeakReference;
++import java.util.Calendar;
++
++import de.robv.android.xposed.XC_MethodHook;
++import de.robv.android.xposed.XposedHelpers;
++import de.robv.android.xposed.callbacks.XC_LoadPackage;
++
++/**
++ * v0.8.4 MIUI 14 (Android 13) SystemUI hooks:
++ * 1. 21:00–04:00: the status-bar clock's hour/minute text is not drawn (left side stays blank).
++ *    Only the status-bar MiuiClock is affected; MiuiClock copies in the QS / notification header
++ *    and the keyguard clock are left alone.
++ * 2. While the copy overlay is active: the entire right status-bar area
++ *    (MiuiNotificationStatusContainer id=system_icon_area: network speed, status icons, battery)
++ *    is INVISIBLE. Restored to its previous visibility when copy mode exits.
++ *
++ * The copy-mode state arrives from ReaderHook as an explicit broadcast to com.android.systemui.
++ * Hooking SystemUI requires com.android.systemui in the Vector scope for this module.
++ */
++final class MiuiStatusBarHook {
++    private static final String STATUS_BAR_CLASS =
++            "com.android.systemui.statusbar.phone.MiuiPhoneStatusBarView";
++    private static final String CLOCK_CLASS =
++            "com.android.systemui.statusbar.views.MiuiClock";
++    private static final Handler MAIN = new Handler(Looper.getMainLooper());
++
++    private static Class<?> statusBarClass;
++    private static Class<?> clockClass;
++    private static volatile boolean copyModeActive;
++    private static boolean receiverRegistered;
++    private static WeakReference<View> rightContainer = new WeakReference<>(null);
++    private static boolean rightHiddenByUs;
++    private static int savedRightVisibility = View.VISIBLE;
++    private static boolean lastNightHide;
++    /** ReaderHook heartbeats every 5s while copy mode is foreground; 15s without one = gone. */
++    private static final long COPY_MODE_TIMEOUT_MS = 15000L;
++    private static final Runnable copyModeWatchdog = new Runnable() {
++        @Override
++        public void run() {
++            if (!copyModeActive) return;
++            copyModeActive = false;
++            CopyModule.log("copy mode heartbeat lost, restoring status bar right area");
++            applyCopyModeState();
++        }
++    };
++
++    private static final BroadcastReceiver copyModeReceiver = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            if (intent == null) return;
++            boolean active = intent.getBooleanExtra("active", false);
++            MAIN.removeCallbacks(copyModeWatchdog);
++            if (active) MAIN.postDelayed(copyModeWatchdog, COPY_MODE_TIMEOUT_MS);
++            if (active == copyModeActive) return;
++            copyModeActive = active;
++            CopyModule.log("systemui copy mode active=" + active);
++            if (Looper.myLooper() == Looper.getMainLooper()) {
++                applyCopyModeState();
++            } else {
++                MAIN.post(MiuiStatusBarHook::applyCopyModeState);
++            }
++        }
++    };
++
++    private MiuiStatusBarHook() {}
++
++    static void install(XC_LoadPackage.LoadPackageParam lpparam) {
++        try {
++            ClassLoader cl = lpparam.classLoader;
++            statusBarClass = XposedHelpers.findClass(STATUS_BAR_CLASS, cl);
++            clockClass = XposedHelpers.findClass(CLOCK_CLASS, cl);
++
++            // MiuiClock inherits TextView.onDraw without overriding it. Skipping onDraw hides the
++            // clock optically without touching visibility/alpha/layout, so SystemUI's own
++            // hide/show animations and dark-mode tinting keep working unchanged.
++            XposedHelpers.findAndHookMethod("android.widget.TextView", cl, "onDraw", Canvas.class,
++                    new XC_MethodHook() {
++                        @Override
++                        protected void beforeHookedMethod(MethodHookParam param) {
++                            Object self = param.thisObject;
++                            if (self == null || clockClass == null || !clockClass.isInstance(self)) return;
++                            if (!(self instanceof View)) return;
++                            if (!isStatusBarClock((View) self)) return;
++                            boolean hide = isNightClockWindow();
++                            if (hide != lastNightHide) {
++                                lastNightHide = hide;
++                                CopyModule.log("status bar clock " + (hide ? "hidden" : "shown")
++                                        + " (21:00-04:00 window)");
++                            }
++                            if (hide) param.setResult(null);
++                        }
++                    });
++
++            XposedHelpers.findAndHookMethod(statusBarClass, "onFinishInflate", new XC_MethodHook() {
++                @Override
++                protected void afterHookedMethod(MethodHookParam param) {
++                    Object self = param.thisObject;
++                    if (self instanceof View) onStatusBarInflated((View) self);
++                }
++            });
++            CopyModule.log("MIUI status bar hook installed");
++        } catch (Throwable t) {
++            CopyModule.error("MIUI status bar hook install failed", t);
++        }
++    }
++
++    /** True only for the MiuiClock sitting inside the phone status bar (not QS/notification/keyguard). */
++    private static boolean isStatusBarClock(View view) {
++        ViewParent parent = view.getParent();
++        for (int depth = 0; parent != null && depth < 16; depth++) {
++            if (parent instanceof View && statusBarClass != null && statusBarClass.isInstance(parent)) {
++                return true;
++            }
++            parent = parent.getParent();
++        }
++        return false;
++    }
++
++    /** [21:00, 04:00) local time. */
++    private static boolean isNightClockWindow() {
++        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
++        return hour >= 21 || hour < 4;
++    }
++
++    private static void onStatusBarInflated(View bar) {
++        try {
++            Object area = XposedHelpers.getObjectField(bar, "mSystemIconArea");
++            if (area instanceof View) {
++                View view = (View) area;
++                rightContainer = new WeakReference<>(view);
++                rightHiddenByUs = false;
++                savedRightVisibility = view.getVisibility();
++                CopyModule.log("status bar view inflated: right area visibility=" + savedRightVisibility);
++                if (copyModeActive) applyCopyModeState();
++            }
++            registerReceiver(bar.getContext());
++        } catch (Throwable t) {
++            CopyModule.error("status bar onFinishInflate hook failed", t);
++        }
++    }
++
++    private static void registerReceiver(Context context) {
++        if (receiverRegistered || context == null) return;
++        try {
++            Context app = context.getApplicationContext();
++            if (app == null) app = context;
++            IntentFilter filter = new IntentFilter(CopyModule.ACTION_COPY_MODE_STATE);
++            if (Build.VERSION.SDK_INT >= 33) {
++                app.registerReceiver(copyModeReceiver, filter, Context.RECEIVER_EXPORTED);
++            } else {
++                app.registerReceiver(copyModeReceiver, filter);
++            }
++            receiverRegistered = true;
++            CopyModule.log("systemui copy-mode receiver registered");
++        } catch (Throwable t) {
++            CopyModule.error("systemui copy-mode receiver register failed", t);
++        }
++    }
++
++    private static void applyCopyModeState() {
++        View area = rightContainer == null ? null : rightContainer.get();
++        if (area == null) return;
++        if (copyModeActive) {
++            if (!rightHiddenByUs) {
++                savedRightVisibility = area.getVisibility();
++                rightHiddenByUs = true;
++                area.setVisibility(View.INVISIBLE);
++                CopyModule.log("status bar right area hidden (saved visibility=" + savedRightVisibility + ")");
++            } else if (area.getVisibility() != View.INVISIBLE) {
++                area.setVisibility(View.INVISIBLE);
++            }
++        } else if (rightHiddenByUs) {
++            area.setVisibility(savedRightVisibility);
++            rightHiddenByUs = false;
++            CopyModule.log("status bar right area restored visibility=" + savedRightVisibility);
++        }
++    }
++}
+diff --git a/module/app/src/main/java/com/seashell/legadocopy/ReaderHook.java b/module/app/src/main/java/com/seashell/legadocopy/ReaderHook.java
+index 8f74d0f..e5b9ef6 100644
+--- a/module/app/src/main/java/com/seashell/legadocopy/ReaderHook.java
++++ b/module/app/src/main/java/com/seashell/legadocopy/ReaderHook.java
+@@ -58,6 +58,7 @@ final class ReaderHook {
+         @Override
+         public void run() {
+             publishReaderState();
++            if (overlay != null && foreground) publishCopyMode(true);
+             if (attached) MAIN.postDelayed(this, 5000L);
+         }
+     };
+@@ -180,7 +181,10 @@ final class ReaderHook {
+                 if (activity == param.thisObject) {
+                     foreground = true;
+                     publishReaderState();
+-                    if (overlay != null) overlay.onHostResume();
++                    if (overlay != null) {
++                        publishCopyMode(true);
++                        overlay.onHostResume();
++                    }
+                 }
+             }
+         });
+@@ -194,6 +198,9 @@ final class ReaderHook {
+                     // Only the power + volume-down chord (or the activity ending) exits.
+                     if (overlay != null) overlay.onHostPause();
+                     publishReaderState();
++                    // Leaving the reader (home, another app, screen off) restores the status bar
++                    // right side; onResume puts the blank state back while copy mode is still up.
++                    publishCopyMode(false);
+                 }
+             }
+         });
+@@ -261,6 +268,16 @@ final class ReaderHook {
+         try { activity.sendBroadcast(state); } catch (Throwable ignored) {}
+     }
+ 
++    /** v0.8.4: tell SystemUI whether the copy overlay is up (hide the whole right status-bar area). */
++    private static void publishCopyMode(boolean active) {
++        if (activity == null) return;
++        Intent state = new Intent(CopyModule.ACTION_COPY_MODE_STATE);
++        state.setPackage(CopyModule.SYSTEMUI_PACKAGE);
++        state.putExtra("active", active);
++        state.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
++        try { activity.sendBroadcast(state); } catch (Throwable ignored) {}
++    }
++
+     /** True while the reader is showing its "loading data" placeholder instead of a real page. */
+     private static boolean isPlaceholderWindow(Object window) {
+         if (window == null) return true;
+@@ -423,7 +440,10 @@ final class ReaderHook {
+         } catch (Throwable t) {
+             CopyModule.error("remove cleared overlay failed", t);
+         }
+-        if (!attached) return;
++        if (!attached) {
++            publishCopyMode(false);
++            return;
++        }
+         clearPendingEnter();
+         pendingEnterFirst = true;
+         CopyModule.log("copy record cleared, restarting from book start (chapter 0, pos 0)");
+@@ -526,9 +546,11 @@ final class ReaderHook {
+             overlay.post(() -> {
+                 if (overlay != null) overlay.showKeyboard();
+             });
++            publishCopyMode(true);
+             CopyModule.log("copy mode entered");
+         } catch (Throwable t) {
+             overlay = null;
++            publishCopyMode(false);
+             restorePaperTint();
+             CopyModule.error("enter copy mode failed", t);
+         }
+@@ -554,7 +576,10 @@ final class ReaderHook {
+     }
+ 
+     private static void closeOverlay() {
+-        if (overlay == null) return;
++        if (overlay == null) {
++            publishCopyMode(false);
++            return;
++        }
+         clearPendingEnter();
+         CopyOverlay old = overlay;
+         overlay = null;
+@@ -565,6 +590,7 @@ final class ReaderHook {
+             content.removeView(old);
+         }
+         restorePaperTint();
++        publishCopyMode(false);
+         CopyModule.log("copy mode exited");
+     }
+ 
+diff --git a/module/app/src/main/res/values/arrays.xml b/module/app/src/main/res/values/arrays.xml
+index 4ac245b..55ae0c2 100644
+--- a/module/app/src/main/res/values/arrays.xml
++++ b/module/app/src/main/res/values/arrays.xml
+@@ -1,10 +1,12 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <!-- Recommended scope shown by Vector / LSPosed: reader + system processes
+-         (system-side chord interception lives in android / system_server). -->
++         (system-side chord interception lives in android / system_server;
++         Status Bar clock/night & copy-mode hiding lives in SystemUI). -->
+     <string-array name="xposedscope">
+         <item>io.github.autsunset.legadovox</item>
+         <item>android</item>
+         <item>system</item>
++        <item>com.android.systemui</item>
+     </string-array>
+ </resources>

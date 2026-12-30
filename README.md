@@ -714,3 +714,16 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
   - 淡出后点原位置不拦截不弹窗；退出抄书 paper tint 恢复。
   - 本轮测试用贝壳当前进度 store md5 `102fc1ee…`（10558B，测前备份 `v083\store-before.json`），测后 md5 一致未改动。
 - 附带设计结论（待贝壳定候选）：久看不累选候选三 荔枝雾粉 `#F8E3E6`（彩度比候选一低 31%、更中性少蓝调；亮度/对比差异很小）。
+
+## 26. 第十四轮：底色荔枝雾粉 + 清空按钮 7.7s→0.3s 底部居中 3 倍 + MIUI 状态栏夜间时钟/抄书右侧全空（2026-12-31，v0.8.4）
+
+完整记录见 **`docs\验证报告-第十四轮-20261231.md`**，证据 `evidence\191`–`198`。
+
+- 需求：① 抄书纸底色最终选候选三「荔枝雾粉」`#F8E3E6`；②【清空抄书记录】进入抄书后保持 7.7 秒，再用 0.3 秒迅速淡出，位置靠屏幕下边居中（键盘弹出时贴键盘上方可见区底部），整体放大 3 倍；③ hook MIUI 状态栏：21:00–次日 04:00 隐藏左侧时钟，进入抄写模式时右侧信息全部空白，Vector 给模块勾选 `com.android.systemui`；④ 完成后沟通候选一/三久看不累的设计对比。
+- 实现（`CopyOverlay.java`）：`COPY_BG_PINK=0xFFF8E3E6`；`CLEAR_BUTTON_HOLD_MS=7700L`、`CLEAR_BUTTON_FADE_MS=300L`、`CLEAR_BUTTON_SCALE=3f`、`CLEAR_BUTTON_BOTTOM_GAP_DP=10`；按钮 33sp（11sp×3）、`Gravity.BOTTOM|CENTER_HORIZONTAL`、`bottomMargin=keyboardBottom+dp(10)`。**修复本轮 bug**：insets 回调原先先算按钮位置再赋值 `keyboardBottom`，导致按钮按 margin=0 藏到键盘下；改为先赋值再更新位置。
+- 新增 `MiuiStatusBarHook.java`（SystemUI 进程）：`MiuiClock.onDraw` 在祖先为 `MiuiPhoneStatusBarView` 且 21:00–04:00 时跳过绘制；`MiuiPhoneStatusBarView.onFinishInflate` 取 `mSystemIconArea`（右侧 `system_icon_area`），注册 `com.seashell.legadocopy.COPY_MODE_STATE` 广播接收；`active=true` 存原 visibility 设 INVISIBLE，`false` 恢复；15s 无心跳看门狗自动恢复。`ReaderHook` 负责进入/退出/前后台/5s 心跳广播；`arrays.xml`、Vector DB 均已加 `com.android.systemui`。
+- 真机（0.8.4 / versionCode 16；APK 214415B，md5 `CFEFFCD6…`，sha256 `BB325D42…`；lastUpdateTime 03:59:54）：
+  - 日志 04:00:16.558 进入（`hold=7700ms, fade=300ms`）→ 04:00:24.259 `quick fade start`（+7.701s）→ 04:00:24.587 `faded out and hidden`（回调 328ms，含末帧）；5 帧拼条 button alpha `1.00 / 1.00 / 0.68 / 0.23 / 0.00`（evidence 191–193）。
+  - 04:00 后进入抄书截图：左上时钟 `4:00` 可见（已出 21–04 窗自动恢复），右上全部空白；退出 04:01 右上 5.6K/s/月亮/闹钟/静音/WiFi/电量恢复；按 Home 恢复、回 Vox 再空、强杀 Vox 15s 看门狗恢复（evidence 194–196）。
+  - Vector 作用域 4 项：android / com.android.systemui / io.github.autsunset.legadovox / system（evidence 195）。贝壳 store md5 `8aa414fb…` 测前测后未变（evidence 197）。
+- 设计结论（沟通）：久看不累选候选三 `#F8E3E6`：亮度只差 0.4 L*，对紫/红对比几乎相同；关键是彩度 7.7 vs 11.2（候选一高 45%/候选三低 31%），且候选三 B≈G 更中性略暖、少蓝紫冷调，色适应/残像负担更小，紫字更稳、不腻。候选一 樱花牛奶 `#FFE2EA` 更亮更甜、更提神，适合短时/白天鲜亮少女感。

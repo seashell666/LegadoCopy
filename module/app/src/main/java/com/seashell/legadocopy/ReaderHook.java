@@ -58,6 +58,7 @@ final class ReaderHook {
         @Override
         public void run() {
             publishReaderState();
+            if (overlay != null && foreground) publishCopyMode(true);
             if (attached) MAIN.postDelayed(this, 5000L);
         }
     };
@@ -180,7 +181,10 @@ final class ReaderHook {
                 if (activity == param.thisObject) {
                     foreground = true;
                     publishReaderState();
-                    if (overlay != null) overlay.onHostResume();
+                    if (overlay != null) {
+                        publishCopyMode(true);
+                        overlay.onHostResume();
+                    }
                 }
             }
         });
@@ -194,6 +198,9 @@ final class ReaderHook {
                     // Only the power + volume-down chord (or the activity ending) exits.
                     if (overlay != null) overlay.onHostPause();
                     publishReaderState();
+                    // Leaving the reader (home, another app, screen off) restores the status bar
+                    // right side; onResume puts the blank state back while copy mode is still up.
+                    publishCopyMode(false);
                 }
             }
         });
@@ -258,6 +265,16 @@ final class ReaderHook {
         Intent state = new Intent(CopyModule.ACTION_READER_STATE);
         state.setPackage("android");
         state.putExtra("active", attached && foreground);
+        try { activity.sendBroadcast(state); } catch (Throwable ignored) {}
+    }
+
+    /** v0.8.4: tell SystemUI whether the copy overlay is up (hide the whole right status-bar area). */
+    private static void publishCopyMode(boolean active) {
+        if (activity == null) return;
+        Intent state = new Intent(CopyModule.ACTION_COPY_MODE_STATE);
+        state.setPackage(CopyModule.SYSTEMUI_PACKAGE);
+        state.putExtra("active", active);
+        state.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         try { activity.sendBroadcast(state); } catch (Throwable ignored) {}
     }
 
@@ -423,7 +440,10 @@ final class ReaderHook {
         } catch (Throwable t) {
             CopyModule.error("remove cleared overlay failed", t);
         }
-        if (!attached) return;
+        if (!attached) {
+            publishCopyMode(false);
+            return;
+        }
         clearPendingEnter();
         pendingEnterFirst = true;
         CopyModule.log("copy record cleared, restarting from book start (chapter 0, pos 0)");
@@ -526,9 +546,11 @@ final class ReaderHook {
             overlay.post(() -> {
                 if (overlay != null) overlay.showKeyboard();
             });
+            publishCopyMode(true);
             CopyModule.log("copy mode entered");
         } catch (Throwable t) {
             overlay = null;
+            publishCopyMode(false);
             restorePaperTint();
             CopyModule.error("enter copy mode failed", t);
         }
@@ -554,7 +576,10 @@ final class ReaderHook {
     }
 
     private static void closeOverlay() {
-        if (overlay == null) return;
+        if (overlay == null) {
+            publishCopyMode(false);
+            return;
+        }
         clearPendingEnter();
         CopyOverlay old = overlay;
         overlay = null;
@@ -565,6 +590,7 @@ final class ReaderHook {
             content.removeView(old);
         }
         restorePaperTint();
+        publishCopyMode(false);
         CopyModule.log("copy mode exited");
     }
 

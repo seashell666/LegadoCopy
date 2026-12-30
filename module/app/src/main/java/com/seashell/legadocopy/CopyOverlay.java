@@ -55,9 +55,10 @@ final class CopyOverlay extends FrameLayout {
      * Copy-mode paper pink (v0.8.0): the reader's own #FFCDCC is a saturated coral pink that
      * fights with the 葡萄紫 source text. While copy mode is active the page body gets its own
      * softer, lighter pink instead (the reader header above the body keeps the app's color).
-     * v0.8.0 previews 4 candidates for 贝壳 to pick; default = 候选1 樱花牛奶 #FFE2EA.
+     * v0.8.1 previews 4 candidates for 贝壳 to pick; v0.8.4 final = 候选3 荔枝雾粉 #F8E3E6
+     * (lowest chroma, least color-adaptation burden for long copy sessions).
      */
-    private static final int COPY_BG_PINK = 0xFFFFE2EA;
+    private static final int COPY_BG_PINK = 0xFFF8E3E6;
     /** Height of the old-pink -> COPY_BG_PINK transition right under the reader header. */
     private static final float COPY_BG_FADE_PX = 160f;
     /** Soft "breathing" caret: full cycle length in milliseconds (2000ms = 30 breaths per minute). */
@@ -68,9 +69,12 @@ final class CopyOverlay extends FrameLayout {
      * per 2.0s breath still look smooth for a soft fade.
      */
     private static final long CURSOR_FRAME_MS = 50L;
-    /** 「清空抄书记录」按钮：进入抄书后先完整显示 2.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
-    private static final long CLEAR_BUTTON_HOLD_MS = 2700L;
+    /** 「清空抄书记录」按钮：进入抄书后先完整显示 7.7 秒，再在 0.3 秒内快速淡出并隐藏。 */
+    private static final long CLEAR_BUTTON_HOLD_MS = 7700L;
     private static final long CLEAR_BUTTON_FADE_MS = 300L;
+    /** v0.8.4: button is blown up 3x and parked bottom-centre, just above the IME. */
+    private static final float CLEAR_BUTTON_SCALE = 3f;
+    private static final int CLEAR_BUTTON_BOTTOM_GAP_DP = 10;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -191,11 +195,11 @@ final class CopyOverlay extends FrameLayout {
                 bottom = insets.getSystemWindowInsetBottom();
                 statusBarTop = insets.getSystemWindowInsetTop();
             }
+            boolean keyboardChanged = bottom != keyboardBottom;
+            keyboardBottom = bottom;
+            // v0.8.4: the button is parked above the IME, so it must see the fresh keyboardBottom.
             updateClearButtonPosition();
-            if (bottom != keyboardBottom) {
-                keyboardBottom = bottom;
-                if (originalPage != null) MAIN.post(this::relayoutForKeyboard);
-            }
+            if (keyboardChanged && originalPage != null) MAIN.post(this::relayoutForKeyboard);
             return insets;
         });
         paperTinted = ReaderHook.applyPaperTint(COPY_BG_PINK);
@@ -210,16 +214,17 @@ final class CopyOverlay extends FrameLayout {
     private void addClearButton() {
         TextView button = new TextView(activity);
         button.setText("清空抄书记录");
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * CLEAR_BUTTON_SCALE);
         button.setTextColor(0xE6222222);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(10), dp(4), dp(10), dp(4));
+        button.setPadding(dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)),
+                dp((int) (10 * CLEAR_BUTTON_SCALE)), dp((int) (4 * CLEAR_BUTTON_SCALE)));
         button.setIncludeFontPadding(false);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(13));
+        bg.setCornerRadius(dp((int) (13 * CLEAR_BUTTON_SCALE)));
         bg.setColor(0x59FFFFFF);
-        bg.setStroke(Math.max(1, dp(1) / 2), 0x4D222222);
+        bg.setStroke(Math.max(1, dp(1) / 2) * (int) CLEAR_BUTTON_SCALE, 0x4D222222);
         button.setBackground(bg);
         button.setFocusable(false);
         button.setFocusableInTouchMode(false);
@@ -230,18 +235,20 @@ final class CopyOverlay extends FrameLayout {
         });
         clearButton = button;
         LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        params.gravity = Gravity.TOP | Gravity.END;
-        params.topMargin = dp(34);
-        params.rightMargin = dp(8);
+        params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        params.bottomMargin = dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
         addView(button, params);
     }
 
     private void updateClearButtonPosition() {
         if (clearButton == null) return;
         LayoutParams params = (LayoutParams) clearButton.getLayoutParams();
-        int top = Math.max(statusBarTop, 0) + dp(8);
-        if (params.topMargin != top) {
-            params.topMargin = top;
+        // "靠屏幕下边居中": bottom of the visible page. When the IME is up that is just above
+        // the keyboard (keyboardBottom is the IME inset height), otherwise it hugs the screen bottom.
+        int bottom = Math.max(keyboardBottom, 0) + dp(CLEAR_BUTTON_BOTTOM_GAP_DP);
+        if (params.bottomMargin != bottom || params.gravity != (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)) {
+            params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            params.bottomMargin = bottom;
             clearButton.setLayoutParams(params);
         }
     }
@@ -278,7 +285,7 @@ final class CopyOverlay extends FrameLayout {
         startClearButtonFade();
     }
 
-    /** 进入抄书状态后：按钮保持完整显示 2.7 秒，再用 0.3 秒快速淡出并隐藏。 */
+    /** 进入抄书状态后：按钮保持完整显示 7.7 秒，再用 0.3 秒快速淡出并隐藏。 */
     private void startClearButtonFade() {
         if (clearButton == null) return;
         MAIN.removeCallbacks(clearButtonFadeOut);

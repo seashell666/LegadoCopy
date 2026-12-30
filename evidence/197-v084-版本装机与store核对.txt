@@ -1,0 +1,18 @@
+抄书证道 v0.8.4 装机与 store 核对（2026-12-31）
+设备：小米11 f2cf833f / MIUI 14 V14.0.10.0.TKBCNXM / Android 13 / 1440x3200 / 3x
+
+[安装包]
+versionCode=16
+versionName=0.8.4
+lastUpdateTime=2026-12-31 03:59:54
+APK 214415 字节
+MD5  CFEFFCD62C77A354093738300F8A44C8（= 设备 /data/app/.../base.apk md5）
+SHA256 BB325D420056111A27E464AD0035551560417A0B50672F966C62103E3F9968E9
+
+[贝壳真实进度 store]
+/data/user/0/io.github.autsunset.legadovox/files/legado_copy/3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+测前 md5 8aa414fb14afd992e3261956d0b7ff3c（10887B，备份 v084\store-before.json）
+测后 md5 8aa414fb14afd992e3261956d0b7ff3c（未改动；本轮只进出抄书/截图，未输入、未清空）
+
+[收尾状态]
+设备已退出抄书，Vox 当前停在阅读页；SystemUI 已注入 v0.8.4 hook；/sdcard 与 /data/local/tmp 本轮临时文件已清理。

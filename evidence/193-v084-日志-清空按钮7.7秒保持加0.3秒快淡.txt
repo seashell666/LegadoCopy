@@ -1,0 +1,29 @@
+抄书证道 v0.8.4 真机日志摘录（小米11 f2cf833f，2026-12-31 04:00–04:02）
+来源：logcat -s LegadoCopy:I
+
+[进入抄书：清空按钮 7.7s 保持 + 0.3s 快淡；右侧状态栏隐藏；此时已过 04:00，左侧时钟可见]
+12-31 04:00:16.557 15689 15689 I LegadoCopy: clear button fade scheduled: hold=7700ms, fade=300ms
+12-31 04:00:16.558 15689 15689 I LegadoCopy: copy mode entered
+12-31 04:00:16.560 15201 15201 I LegadoCopy: systemui copy mode active=true
+12-31 04:00:16.562 15201 15201 I LegadoCopy: status bar right area hidden (saved visibility=0)
+12-31 04:00:16.788 15689 15689 I LegadoCopy: keyboard height=1210, subPages=5
+12-31 04:00:24.259 15689 15689 I LegadoCopy: clear button quick fade start, duration=300ms
+12-31 04:00:24.587 15689 15689 I LegadoCopy: clear button faded out and hidden
+
+保持 24.259-16.558=7.701s（目标 7.7s）；0.3s 快淡回调结束 24.587-24.259=328ms（含末帧回调，目标 300ms）。
+
+[退出抄书：右侧状态栏恢复]
+12-31 04:01:38.364 15201 15201 I LegadoCopy: systemui copy mode active=false
+12-31 04:01:38.367 15201 15201 I LegadoCopy: status bar right area restored visibility=0
+
+[按 Home 离开 Vox：右侧恢复]
+12-31 04:01:54.153 15201 15201 I LegadoCopy: systemui copy mode active=false
+12-31 04:01:54.154 15201 15201 I LegadoCopy: status bar right area restored visibility=0
+
+[回到 Vox 抄书页：右侧再次隐藏]
+12-31 04:02:06.604 15201 15201 I LegadoCopy: systemui copy mode active=true
+12-31 04:02:06.604 15201 15201 I LegadoCopy: status bar right area hidden (saved visibility=0)
+
+[抄书模式中强杀 Vox（未走退出流程）：15s 看门狗兜底恢复]
+12-31 04:02:21.605 15201 15201 I LegadoCopy: copy mode heartbeat lost, restoring status bar right area
+12-31 04:02:21.610 15201 15201 I LegadoCopy: status bar right area restored visibility=0
