@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -45,6 +46,10 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
+    /** Original text / correctly typed text / caret all use China red; wrong input falls back to the reader ink. */
+    private static final float FADED_ALPHA = 0.8f;
+    /** Soft slow "breathing" caret: full cycle length in milliseconds. */
+    private static final long CURSOR_BREATH_MS = 2300L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -65,6 +70,9 @@ final class CopyOverlay extends FrameLayout {
     private SourceLine activeLine;
     private boolean reviewMode;
     private boolean suppressText;
+    private int lastEditStart;
+    private int lastEditBefore;
+    private int lastEditCount;
     private boolean advancePosted;
     private String pendingOverflow = "";
     private int advanceRequestId;
@@ -108,7 +116,11 @@ final class CopyOverlay extends FrameLayout {
 
         editor.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                lastEditStart = start;
+                lastEditBefore = before;
+                lastEditCount = count;
+            }
             @Override public void afterTextChanged(Editable s) {
                 onEditorTextChanged(s);
             }
@@ -328,6 +340,9 @@ final class CopyOverlay extends FrameLayout {
 
     void onHostResume() {
         if (closed || activeLine == null) return;
+        // An IME composition never survives leaving and re-entering the app; stale flags
+        // would otherwise swallow input handling after returning.
+        imeComposing = false;
         showKeyboard();
         canvasView.invalidate();
     }
@@ -551,11 +566,24 @@ final class CopyOverlay extends FrameLayout {
         String value = editable.toString();
         int required = activeLine.requiredCount();
         String overflow = "";
-        if (!composing && graphemes(value).size() > required) {
-            String kept = truncateGraphemes(value, required);
-            overflow = value.substring(kept.length());
-            setEditorText(kept);
-            value = kept;
+        boolean overflowAtTail = false;
+        if (!composing && graphemeCount(value) > required) {
+            int keepEnd = utf16OffsetForGrapheme(value, required);
+            overflow = value.substring(keepEnd);
+            int caret = editor.getSelectionStart();
+            if (caret < 0) caret = editable.length();
+            // Typed at the tail (IMEs commit a whole phrase at once): the surplus belongs to the
+            // next line. Typed inside the line (repairing a missing char): the displaced tail is
+            // simply dropped so the line ends up complete and correct.
+            overflowAtTail = lastEditStart + lastEditCount >= keepEnd;
+            suppressText = true;
+            try {
+                if (editable.length() > keepEnd) editable.delete(keepEnd, editable.length());
+                editor.setSelection(Math.min(caret, editable.length()));
+            } finally {
+                suppressText = false;
+            }
+            value = editable.toString();
         }
         activeLine.input = value;
         store.put(activeLine.key, value);
@@ -563,12 +591,15 @@ final class CopyOverlay extends FrameLayout {
         canvasView.invalidate();
         if (composing) return;
 
-        if (!overflow.isEmpty()) {
+        if (!overflow.isEmpty() && overflowAtTail) {
             // IMEs often commit a whole phrase (candidate + punctuation) in one call.
             // Anything past this line's last slot is carried to the next line instead
             // of being silently truncated.
             pendingOverflow = pendingOverflow + overflow;
             CopyModule.log("line overflow: kept=" + required + ", carry=" + overflow.length());
+        } else if (!overflow.isEmpty()) {
+            CopyModule.log("mid-line insert dropped displaced tail " + overflow.length() + " char(s)");
+            pendingOverflow = "";
         }
         if (isFull(activeLine) && !advancePosted) {
             if (!reviewMode || isAllCorrect(activeLine)) {
@@ -815,7 +846,7 @@ final class CopyOverlay extends FrameLayout {
                 if (Math.abs(dx) > 60f && Math.abs(dx) > Math.abs(dy) * 1.3f) {
                     if (dx < 0) nextCopyPage(); else previousCopyPage();
                 } else {
-                    selectInputAt(event.getY());
+                    selectInputAt(event.getX(), event.getY());
                 }
                 return true;
             default:
@@ -823,19 +854,46 @@ final class CopyOverlay extends FrameLayout {
         }
     }
 
-    private void selectInputAt(float y) {
+    private void selectInputAt(float x, float y) {
         if (originalPage == null) return;
+        float pageWidth = floatField(originalPage, "d");
         float pageHeight = floatField(originalPage, "e");
+        float scaleX = pageWidth > 0 ? getWidth() / pageWidth : 1f;
         float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+        float pageX = x / (scaleX == 0f ? 1f : scaleX);
         float pageY = y / (scaleY == 0f ? 1f : scaleY);
         for (PlacedLine placed : currentPlacedLines()) {
             if (pageY >= placed.inputTop && pageY <= placed.inputBottom) {
                 cancelPendingAdvance();
-                setActiveLine(placed.line, isFull(placed.line));
+                if (placed.line != activeLine) {
+                    setActiveLine(placed.line, isFull(placed.line));
+                }
                 showKeyboard();
+                int cp = cursorIndexForX(placed, pageX);
+                moveCursorToGrapheme(cp);
+                CopyModule.log("caret placed at " + cp + "/" + placed.line.requiredCount() +
+                        " (tap x=" + Math.round(pageX) + ")");
+                canvasView.invalidate();
                 return;
             }
         }
+    }
+
+    /** Nearest caret slot for a tap: left half of a glyph puts the caret before it, right half after. */
+    private int cursorIndexForX(PlacedLine placed, float pageX) {
+        List<Glyph> slots = placed.line.requiredGlyphs();
+        for (int i = 0; i < slots.size(); i++) {
+            Glyph glyph = slots.get(i);
+            if (pageX < (glyph.left + glyph.right) / 2f) return i;
+        }
+        return slots.size();
+    }
+
+    private void moveCursorToGrapheme(int cp) {
+        Editable text = editor.getText();
+        if (text == null) return;
+        int offset = utf16OffsetForGrapheme(text.toString(), Math.max(0, cp));
+        editor.setSelection(Math.min(offset, text.length()));
     }
 
     private final class CopyCanvas extends View {
@@ -946,7 +1004,7 @@ final class CopyOverlay extends FrameLayout {
     private void drawLinePair(Canvas canvas, PlacedLine placed) {
         SourceLine line = placed.line;
         for (Glyph glyph : line.glyphs) {
-            Paint paint = paintFor(glyph.style, false, true);
+            Paint paint = paintOriginal(glyph.style);
             canvas.drawText(glyph.value, glyph.left + glyph.glyphOffsetX,
                     placed.originalBaseline + (glyph.baseline - line.baseline), paint);
         }
@@ -956,7 +1014,7 @@ final class CopyOverlay extends FrameLayout {
             Glyph glyph = slots.get(i);
             String typed = input.get(i);
             boolean wrong = isWrong(glyph.value, typed);
-            Paint paint = paintFor(glyph.style, wrong, false);
+            Paint paint = paintTyped(glyph.style, wrong);
             /* Draw at the exact origin the reader uses for the original glyph so that a
                correctly typed character lands on the same column; centering by ink width
                shifted glyphs a few px and made narrow punctuation slots look off. */
@@ -968,20 +1026,72 @@ final class CopyOverlay extends FrameLayout {
 
     private void drawCursor(Canvas canvas, PlacedLine placed, List<Glyph> slots) {
         if (slots.isEmpty()) return;
-        int selection = Math.max(0, editor.getSelectionStart());
-        int cp = Character.codePointCount(editor.getText().toString(), 0,
-                Math.min(selection, editor.getText().length()));
+        Editable text = editor.getText();
+        String content = text == null ? "" : text.toString();
+        int sel = Math.max(0, editor.getSelectionStart());
+        int cp = Character.codePointCount(content, 0, Math.min(sel, content.length()));
+        cp = Math.max(0, Math.min(cp, slots.size()));
         float x;
         if (cp <= 0) x = slots.get(0).left;
         else if (cp >= slots.size()) x = slots.get(slots.size() - 1).right;
         else x = slots.get(cp).left;
-        Paint paint = paintFor(slots.get(Math.min(cp, slots.size() - 1)).style, false, false);
-        paint.setStrokeWidth(Math.max(2f, paint.getTextSize() / 24f));
-        canvas.drawLine(x, placed.inputTop + placed.line.advance * 0.18f,
-                x, placed.inputTop + placed.line.advance * 0.82f, paint);
+
+        // Same vertical span as the row's glyphs, so the caret's centre matches the text's centre.
+        float topDelta = 0f, bottomDelta = 0f, textSize = 0f;
+        for (Glyph glyph : slots) {
+            topDelta += glyph.top - glyph.baseline;
+            bottomDelta += glyph.bottom - glyph.baseline;
+            if (textSize <= 0f) {
+                try { textSize = floatField(glyph.style, "b"); } catch (Throwable ignored) {}
+            }
+        }
+        topDelta /= slots.size();
+        bottomDelta /= slots.size();
+        if (textSize <= 0f) textSize = 42f;
+        float yTop = placed.inputBaseline + topDelta;
+        float yBottom = placed.inputBaseline + bottomDelta;
+
+        // Gentle breathing/heartbeat: a slow smooth fade between faint and solid with a tiny width pulse.
+        long now = SystemClock.uptimeMillis();
+        float phase = (now % CURSOR_BREATH_MS) / (float) CURSOR_BREATH_MS;
+        float breath = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2f);
+        float alpha = 0.22f + 0.78f * breath;
+        float baseWidth = Math.max(2f, textSize * 0.10f);
+        float width = baseWidth * (0.86f + 0.14f * breath);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(CHINA_RED);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(width);
+        paint.setAlpha(Math.round(255f * alpha));
+        canvas.drawLine(x, yTop, x, yBottom, paint);
+        // The glyphs live in CopyCanvas, so that child (not this FrameLayout) must be
+        // scheduled for the next frame; invalidating CopyOverlay alone never redraws it.
+        canvasView.postInvalidateOnAnimation();
     }
 
-    private Paint paintFor(Object style, boolean wrong, boolean fadeOriginal) {
+    /** Faint China red underlay: the sentence being copied. */
+    private Paint paintOriginal(Object style) {
+        Paint paint = basePaint(style);
+        paint.setColor(CHINA_RED);
+        paint.setAlpha(Math.round(paint.getAlpha() * FADED_ALPHA));
+        return paint;
+    }
+
+    /** Correct input is full China red; a wrong character falls back to the reader's ink color (faded). */
+    private Paint paintTyped(Object style, boolean wrong) {
+        Paint paint = basePaint(style);
+        if (wrong) {
+            paint.setAlpha(Math.round(paint.getAlpha() * FADED_ALPHA));
+        } else {
+            paint.setColor(CHINA_RED);
+            paint.setAlpha(255);
+        }
+        return paint;
+    }
+
+    private Paint basePaint(Object style) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         int color = 0xFF222222;
         float textSize = 42f;
@@ -1003,11 +1113,8 @@ final class CopyOverlay extends FrameLayout {
                 }
             }
         } catch (Throwable ignored) {}
-        if (wrong) color = CHINA_RED;
         paint.setColor(color);
-        int alpha = Color.alpha(color);
-        if (fadeOriginal) alpha = Math.round(alpha * 0.8f);
-        paint.setAlpha(alpha);
+        paint.setAlpha(Color.alpha(color));
         paint.setTextSize(textSize);
         paint.setTypeface(typefaceFor(fontPath, fontFamily, fontWeight, italic));
         return paint;
@@ -1083,6 +1190,27 @@ final class CopyOverlay extends FrameLayout {
         return true;
     }
 
+    private static int graphemeCount(CharSequence value) {
+        if (value == null) return 0;
+        int count = 0;
+        int offset = 0;
+        int length = value.length();
+        while (offset < length) {
+            offset += Character.charCount(Character.codePointAt(value, offset));
+            count++;
+        }
+        return count;
+    }
+
+    private static int utf16OffsetForGrapheme(String value, int index) {
+        if (value == null) return 0;
+        int offset = 0;
+        for (int i = 0; i < index && offset < value.length(); i++) {
+            offset += Character.charCount(value.codePointAt(offset));
+        }
+        return Math.min(offset, value.length());
+    }
+
     static List<String> graphemes(String value) {
         List<String> result = new ArrayList<>();
         if (value == null) return result;
@@ -1144,6 +1272,12 @@ final class CopyOverlay extends FrameLayout {
 
     private final class HiddenEditText extends EditText {
         HiddenEditText(Context context) { super(context); }
+
+        @Override
+        protected void onSelectionChanged(int selStart, int selEnd) {
+            super.onSelectionChanged(selStart, selEnd);
+            if (canvasView != null) canvasView.invalidate();
+        }
 
         @Override
         public InputConnection onCreateInputConnection(EditorInfo outAttrs) {

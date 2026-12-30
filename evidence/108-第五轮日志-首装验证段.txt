@@ -1,0 +1,44 @@
+12-30 22:36:54.185 13286 13286 I LegadoCopy: page window hook installed on bx.sb.i0
+12-30 22:36:54.187 13286 13286 I LegadoCopy: reader hooks installed for obfuscated 1.4.0
+12-30 22:37:18.324 13286 13286 I LegadoCopy: reader attached, pageWindow=false
+12-30 22:37:18.426 17214 17214 I LegadoCopy: system reader active=true
+12-30 22:37:33.078 17214 17488 I LegadoCopy: copy combination detected
+12-30 22:37:33.083 17214 17488 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.sendBroadcast:1199 com.seashell.legadocopy.SystemScreenshotHook.requestToggleFromSystem:169 com.seashell.legadocopy.SystemScreenshotHook.-$$Nest$smrequestToggleFromSystem:0 com.seashell.legadocopy.SystemScreenshotHook$3.beforeHookedMethod:100 OzsH.bCe.tBgFpkO.JliFE.XposedBridge$LegacyApiSupport.handleBefore:25 
+12-30 22:37:33.083 17214 17488 W ActivityManager: Sending non-protected broadcast com.seashell.legadocopy.TOGGLE from system 17214:system/1000 pkg android. Callers=com.android.server.am.ActivityManagerService.broadcastIntentLocked:14714 com.android.server.am.ActivityManagerService.broadcastIntentLocked:14099 com.android.server.am.ActivityManagerService.broadcastIntentWithFeature:14973 android.app.ContextImpl.sendBroadcast:1203 com.seashell.legadocopy.SystemScreenshotHook.requestToggleFromSystem:169 
+12-30 22:37:33.121 13286 13286 I LegadoCopy: source[0] baseline=498.14398, advance=301.3106, text=量，飘落在他身
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[1] baseline=799.4546, advance=444.25342, text=上。
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[2] baseline=1243.708, advance=301.31055, text=　　他只觉得周身
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[3] baseline=1545.0186, advance=301.31067, text=一凉，陷入一种似
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[4] baseline=1846.3292, advance=301.31067, text=睡非睡的冥想之
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[5] baseline=2147.64, advance=444.25317, text=中。
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[6] baseline=2591.893, advance=301.3108, text=　　不知过了多
+12-30 22:37:33.122 13286 13286 I LegadoCopy: source[7] baseline=2893.2039, advance=204.2041, text=久，气流越来越稀
+12-30 22:37:33.122 13286 13286 I LegadoCopy: copy layout: sourceLines=8, subPages=3
+12-30 22:37:33.122 13286 13286 I LegadoCopy: active line required=8, review=true, text=一凉，陷入一种似
+12-30 22:37:33.132 13286 13286 I LegadoCopy: copy mode entered
+12-30 22:37:33.162 13286 13286 I LegadoCopy: sampled reader background=0xffffcdcc
+12-30 22:37:33.166 13286 13286 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7
+12-30 22:37:33.193 17214 17488 I LegadoCopy: copy combination released
+12-30 22:37:33.196 13286 13286 I LegadoCopy: IME onKeyPreIme=KEYCODE_VOLUME_DOWN/1
+12-30 22:37:33.196 13286 13286 I LegadoCopy: IME view key=KEYCODE_VOLUME_DOWN, action=1
+12-30 22:37:33.282 13286 13286 D InputMethodManager: showSoftInput() view=com.seashell.legadocopy.CopyOverlay$HiddenEditText{adc882f VFED..CL. .F...... 0,0-4,4 aid=1073741825} flags=1 reason=SHOW_SOFT_INPUT
+12-30 22:37:33.357 13286 13286 I LegadoCopy: source[0] baseline=498.14398, advance=301.3106, text=量，飘落在他身
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[1] baseline=799.4546, advance=444.25342, text=上。
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[2] baseline=1243.708, advance=301.31055, text=　　他只觉得周身
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[3] baseline=1545.0186, advance=301.31067, text=一凉，陷入一种似
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[4] baseline=1846.3292, advance=301.31067, text=睡非睡的冥想之
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[5] baseline=2147.64, advance=444.25317, text=中。
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[6] baseline=2591.893, advance=301.3108, text=　　不知过了多
+12-30 22:37:33.358 13286 13286 I LegadoCopy: source[7] baseline=2893.2039, advance=204.2041, text=久，气流越来越稀
+12-30 22:37:33.358 13286 13286 I LegadoCopy: copy layout: sourceLines=8, subPages=4
+12-30 22:37:33.358 13286 13286 I LegadoCopy: active line required=8, review=true, text=一凉，陷入一种似
+12-30 22:37:33.359 13286 13286 I LegadoCopy: keyboard height=1210, subPages=4
+12-30 22:40:29.990 13286 13286 I LegadoCopy: caret placed at 3/8 (tap x=520)
+12-30 22:40:30.108 13286 13286 D InputMethodManager: showSoftInput() view=com.seashell.legadocopy.CopyOverlay$HiddenEditText{adc882f VFED..CL. .F...... 0,0-4,4 aid=1073741825} flags=1 reason=SHOW_SOFT_INPUT
+12-30 22:40:44.773 13286 13286 I LegadoCopy: IME onKeyPreIme=KEYCODE_DEL/0
+12-30 22:40:44.774 13286 13286 I LegadoCopy: IME view key=KEYCODE_DEL, action=0
+12-30 22:40:44.800 13286 13286 I LegadoCopy: IME onKeyPreIme=KEYCODE_DEL/1
+12-30 22:40:44.803 13286 13286 I LegadoCopy: IME view key=KEYCODE_DEL, action=1
+12-30 22:42:23.019 13286 13286 I LegadoCopy: IME IC commitText length=1
+12-30 22:42:23.038 13286 13286 I LegadoCopy: active line required=7, review=false, text=睡非睡的冥想之
+12-30 22:42:23.159 13286 13286 D InputMethodManager: showSoftInput() view=com.seashell.legadocopy.CopyOverlay$HiddenEditText{adc882f VFED..CL. .F...... 0,0-4,4 aid=1073741825} flags=1 reason=SHOW_SOFT_INPUT
