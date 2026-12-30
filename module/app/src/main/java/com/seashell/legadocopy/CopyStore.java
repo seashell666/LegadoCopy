@@ -67,8 +67,15 @@ final class CopyStore {
         IO.execute(() -> write(snapshot));
     }
 
+    /** Flushes on the same queue as saveAsync(), so an older queued snapshot can never land after this one. */
     void saveNow() {
-        write(snapshot());
+        try {
+            IO.submit(() -> write(snapshot())).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Throwable t) {
+            CopyModule.error("save copy store (sync) failed", t);
+        }
     }
 
     private synchronized Snapshot snapshot() {

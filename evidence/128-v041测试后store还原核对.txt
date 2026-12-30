@@ -1,0 +1,17 @@
+抄书证道 v0.4.1 第七轮测试对 store 的影响与还原核对
+
+用户真机数据：/data/user/0/io.github.autsunset.legadovox/files/legado_copy/3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+（本轮开始时：lastLineKey=0:1419:640c0a12，entries=193，该行 text=「空中退去 太阳」——是贝壳本人在 00:11–00:12 亲手打的，未做任何覆盖）
+
+1) 00:19 点选 / 隐藏键盘 / 弹出键盘 / 切换输入法：只改 editor 选区，不动文本；截图 120–123。
+2) 00:21:03 行中插入测试（ADB 测试键盘发 commitText("x")，光标在第 3 格）：
+   store 该行 text 变成「空中退x去 太阳」，8/8 满格 → 自动前进，lastLineKey 变成 0:1427:832ae0e5（出树梢，暖暖的晨）
+   （快照：v041\store-after-insert.json、store-after-insert2.json）
+   同时验证了中文以外字符的行中插入与“满格自动前进”的既有行为（证据 124）。
+3) 00:21:5x 清理：force-stop Legado → 用测试前备份覆盖 store → md5 核对
+   e5f0ddc844c219647adde8be06280337  store（设备）
+   e5f0ddc844c219647adde8be06280337  store-before-midtest.json（本地备份）
+4) 00:22 重启 Legado 进入抄书：lastLineKey 回到 0:1419:640c0a12，entries=193，该行 text=「空中退去 太阳」
+   界面：空中褪去，太阳跃 / 空中退去 太阳（退红、太阳黑、红短光标在行尾、豆包键盘），截图 125 = v041\f1-restored.png
+5) 清理设备临时文件：/data/local/tmp/x.apk、store-user-backup.json、store-restore.json 已删；
+   输入法切回 com.bytedance.android.doubaoime/.ImeService；前台还原为 com.yunx.app。

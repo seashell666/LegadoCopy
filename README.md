@@ -526,3 +526,33 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 - 未重启手机验证 service.d 开机入口（逻辑同现有脚本，boot 分支已在隔离目录验证）。
 - 中文整句输入、IME 组合态未回归（本轮只测 z/DEL/点选/翻页/重进）。
 - 段首大行距行对 intra 444→328 为“两对同屏”的取舍（见 17.2）。
+
+---
+
+## 18. 第七轮：自查「还有哪里没做好」并修能修的（2026-12-31，v0.4.1）
+
+完整记录见 **`docs\验证报告-第七轮-20261231.md`**，证据 `evidence\120`–`129`。
+
+### 18.1 自查发现与处置
+| # | 发现 | 处置 |
+|---|---|---|
+| 1 | `relayoutForKeyboard()` 里 `setEditorText` 会把光标重置到行尾：键盘显隐/切换输入法重排后，**行中点选的光标被弹回行尾**（破坏“任意位置增删”） | **已修**：重排前 `caretGraphemeIndex()`，`setPageWindow` 后 `moveCursorToGrapheme()`；真机验证 120–123 |
+| 2 | `CopyStore.saveNow()` 直写文件、绕过单线程 IO 队列，可能被更早的 `saveAsync()` 旧快照覆盖 | **已修**：`saveNow` 改 `IO.submit(() -> write(snapshot())).get()`（代码级修复，未在真机单独复现该竞态） |
+| 3 | 抄书静止（仅光标呼吸）时 Legado 进程 CPU 28–44%、60fps 出帧（退出抄书即 0%） | **查出并缓解**：呼吸改 ~20fps 步进（每 50ms 改 alpha/scaleX，1.2s 正弦不变），CPU → **11–15%**（约 -55–60%），未归零 |
+| 4 | 第 49 行注释仍是 v0.3.0 配色文案 | 已改 |
+
+### 18.2 呼吸光标定稿实现（`CaretView`）
+- v0.4.0：`CopyCanvas.onDraw` 画光标 + `postInvalidateOnAnimation()` 逐帧整屏重绘 → 30%+。
+- 试过 CaretView 逐帧 invalidate（28–32%）、ObjectAnimator(alpha, scaleX)（21–36%）、CopyCanvas 硬件层（28.5–31%）均无实质改善：**只要该窗口每帧出帧，每帧约 0.5–0.7% CPU**（期间 MIUI `FPS-BOOST` 每帧一条 logcat）。
+- 定稿：主线程 `Handler` 每 **50ms**（`CURSOR_FRAME_MS`）按 `uptimeMillis % 1200` 相位设 `alpha=0.40+0.60·breath`、`scaleX=0.86+0.14·breath`（≈20fps，24 步/周期）；`CaretView.onDraw` 只画静态圆头竖线；`stop()/onDetachedFromWindow()` 移除回调。
+
+### 18.3 版本与实测
+- `versionCode 7` / `0.4.1`；APK **209915 字节**，sha256 `f89af3a56215cbaeeb6ee9a9db6008adfba6aa09beb6a8609c760c97f5fb4abf`。
+- 真机（小米 11 / f2cf833f，1440×3200）：点抄写行第 3 格 → `caret placed at 3/8`；隐藏键盘重排 3 对/页、弹回键盘重排 2 对/页、切换输入法重排 3 对/页，**光标均停在第 3 格**（120–123）；行中 `commitText("x")` 使该行 8/8 满格后按既有规则自动前进到下一行（124）；测试后 store 已还原为「空中退去 太阳」、`lastLineKey=0:1419:640c0a12`、193 条（125、128）。
+- 用户本人 00:11 用豆包输入法手打的「空中退去 太阳」（退红、太阳黑）顺带验证了中文输入着色路径。
+
+### 18.4 未解决 / 留待后续（原因）
+- 真机重启自启（service.d）未验证：不主动重启用户手机；待用户方便或守护下次开机抓。
+- 重启后模块失效 / 其它模块被禁 / Vector 多次软重启：**根因仍未知**，本轮无重启复现、无日志证据；守护只记录快照，不自动修复。
+- 抄书静止 CPU 未归零（20fps 约 11–15%）：再降帧会出现呼吸台阶；SurfaceView 等方案复杂、有 z 序风险，不做。
+- 段首大行距行对 intra 等比缩（沿用 v0.4.0）；中文整句 carry 未做结构化回归（本轮靠用户真实输入间接覆盖）。

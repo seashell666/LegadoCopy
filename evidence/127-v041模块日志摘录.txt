@@ -1,0 +1,33 @@
+抄书证道 v0.4.1 第七轮关键模块日志（LSPosed modules.log，pid 2913，2026-12-31 00:17–00:21）
+（删去 source[..] 每行明细，只留与重排/光标/输入相关行）
+
+[ 00:17:04.325 ] LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=3,2,3
+[ 00:17:04.325 ] LegadoCopy: copy layout: sourceLines=8, subPages=3
+[ 00:17:04.325 ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+[ 00:17:04.333 ] LegadoCopy: copy mode entered
+[ 00:17:04.528 ] LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+[ 00:17:04.528 ] LegadoCopy: copy layout: sourceLines=8, subPages=4
+[ 00:17:04.528 ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+[ 00:17:04.529 ] LegadoCopy: keyboard height=1210, subPages=4          ← 键盘弹出，每页 2 对
+
+[ 00:19:34.352 ] LegadoCopy: caret placed at 3/8 (tap x=620)          ← 点击抄写行，光标落到第 3 格（退|去）
+
+[ 00:19:48.336 ] LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=3,2,3
+[ 00:19:48.336 ] LegadoCopy: copy layout: sourceLines=8, subPages=3
+[ 00:19:48.336 ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+[ 00:19:48.337 ] LegadoCopy: keyboard height=0, subPages=3             ← 返回键隐藏键盘 → 重排为 3 对/页（光标仍停在第 3 格，见证据 121）
+
+[ 00:20:05.271 ] LegadoCopy: caret placed at 3/8 (tap x=560)          ← 无键盘布局下点击抄写行同一位置
+[ 00:20:05.464 ] LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+[ 00:20:05.464 ] LegadoCopy: copy layout: sourceLines=8, subPages=4
+[ 00:20:05.464 ] LegadoCopy: active line required=8, review=false, text=空中褪去，太阳跃
+[ 00:20:05.465 ] LegadoCopy: keyboard height=1210, subPages=4         ← 键盘再次弹出 → 重排回 2 对/页（光标仍停在第 3 格，见证据 122）
+
+[ 00:20:37.222 ] LegadoCopy: keyboard height=0, subPages=3             ← 切换系统输入法（豆包 → ADB 测试键盘）触发 onApplyWindowInsets
+[ 00:20:37.497 ] LegadoCopy: copy paginate: … height=-212.36798, pages=1,1,1,1,1,1,1,1     ← 系统过渡帧里的瞬时 insets（keyboard height=3063），下一帧自愈
+[ 00:20:37.516 ] LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=3,2,3
+[ 00:20:37.517 ] LegadoCopy: keyboard height=66, subPages=3            ← 新输入法只剩底部工具条 66px（光标仍停在第 3 格，见证据 123）
+
+[ 00:21:03.641 ] LegadoCopy: IME IC commitText length=1                ← 测试：在光标处（第 3 格）插入 1 个字符 x
+[ 00:21:03.663 ] LegadoCopy: active line required=8, review=false, text=出树梢，暖暖的晨
+                                                    ↑ 插入后 8/8 满格 → 按既有规则自动前进到下一行（见证据 124）

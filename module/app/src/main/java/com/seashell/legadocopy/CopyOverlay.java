@@ -46,10 +46,16 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Original text / correctly typed text / caret all use China red; wrong input falls back to the reader ink. */
+    /** Source text is drawn at 80% reader ink, correct input at full reader ink, wrong input in China red; the caret stays China red. */
     private static final float FADED_ALPHA = 0.8f;
-    /** Soft slow "breathing" caret: full cycle length in milliseconds. */
+    /** Soft "breathing" caret: full cycle length in milliseconds. */
     private static final long CURSOR_BREATH_MS = 1200L;
+    /**
+     * The caret alpha is stepped at ~20fps instead of every display frame: any per-frame
+     * animation of this window replaying at 60fps cost ~30% CPU on the phone, while 24 steps
+     * per 1.2s breath still look smooth for a soft fade.
+     */
+    private static final long CURSOR_FRAME_MS = 50L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Activity activity;
@@ -84,6 +90,7 @@ final class CopyOverlay extends FrameLayout {
     private int keyboardBottom;
     private int statusBarTop;
     private TextView clearButton;
+    private CaretView caretView;
 
     CopyOverlay(Activity activity, Object controller, Object pageWindow, Object background) {
         super(activity);
@@ -100,6 +107,9 @@ final class CopyOverlay extends FrameLayout {
         setWillNotDraw(false);
 
         canvasView = new CopyCanvas(activity);
+        // Cache the text page as a hardware layer: while only the caret breathes, the whole
+        // page is a cached texture instead of being replayed/rasterised 60 times a second.
+        canvasView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         addView(canvasView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         editor = new HiddenEditText(activity);
@@ -145,6 +155,11 @@ final class CopyOverlay extends FrameLayout {
             }
             return false;
         });
+
+        editor.setOnFocusChangeListener((v, hasFocus) -> canvasView.invalidate());
+        caretView = new CaretView(activity);
+        caretView.setVisibility(INVISIBLE);
+        addView(caretView, new LayoutParams(CaretView.BOX_WIDTH, CaretView.BOX_HEIGHT));
 
         addClearButton();
         setOnApplyWindowInsetsListener((v, insets) -> {
@@ -230,6 +245,7 @@ final class CopyOverlay extends FrameLayout {
         store.saveNow();
         CopyModule.log("copy record cleared by user");
         closed = true;
+        if (caretView != null) caretView.stop();
         hideKeyboard();
         MAIN.removeCallbacksAndMessages(null);
         ReaderHook.restartFromBookStart(this);
@@ -244,8 +260,23 @@ final class CopyOverlay extends FrameLayout {
     private void relayoutForKeyboard() {
         if (closed || originalPage == null) return;
         String key = activeLine == null ? store.lastLineKey : activeLine.key;
+        // Re-pagination must not move the caret the user placed: remember its grapheme slot first.
+        int caretGrapheme = caretGraphemeIndex();
         setPageWindow(pageWindow, copyPageIndex, true, key);
+        if (activeLine != null && caretGrapheme >= 0) {
+            moveCursorToGrapheme(caretGrapheme);
+            canvasView.invalidate();
+        }
         CopyModule.log("keyboard height=" + keyboardBottom + ", subPages=" + copyPages.size());
+    }
+
+    private int caretGraphemeIndex() {
+        if (activeLine == null) return -1;
+        Editable text = editor.getText();
+        if (text == null) return -1;
+        int sel = editor.getSelectionStart();
+        if (sel < 0) return -1;
+        return Character.codePointCount(text, 0, Math.min(sel, text.length()));
     }
 
     void setReaderBackground(Object value) {
@@ -820,6 +851,7 @@ final class CopyOverlay extends FrameLayout {
     void close() {
         if (closed) return;
         closed = true;
+        if (caretView != null) caretView.stop();
         store.saveNow();
         hideKeyboard();
         MAIN.removeCallbacksAndMessages(null);
@@ -920,15 +952,100 @@ final class CopyOverlay extends FrameLayout {
             super.onDraw(canvas);
             if (backgroundSampling) return;
             drawReaderBackground(canvas);
-            if (originalPage == null) return;
+            if (originalPage == null) {
+                applyCaret(null, 1f, 1f);
+                return;
+            }
             float pageWidth = floatField(originalPage, "d");
             float pageHeight = floatField(originalPage, "e");
             float sx = pageWidth > 0 ? getWidth() / pageWidth : 1f;
             float sy = pageHeight > 0 ? getHeight() / pageHeight : 1f;
+            if (sx == 0f) sx = 1f;
+            if (sy == 0f) sy = 1f;
             canvas.save();
-            canvas.scale(sx == 0f ? 1f : sx, sy == 0f ? 1f : sy);
-            for (PlacedLine placed : currentPlacedLines()) drawLinePair(canvas, placed);
+            canvas.scale(sx, sy);
+            CaretSpec caret = null;
+            for (PlacedLine placed : currentPlacedLines()) {
+                drawLinePair(canvas, placed);
+                if (placed.line == activeLine && editor.hasFocus()) caret = caretSpec(placed);
+            }
             canvas.restore();
+            // The breathing caret is drawn by its own tiny view; only its box is redrawn per frame.
+            applyCaret(caret, sx, sy);
+        }
+    }
+
+    /**
+     * Breathing caret in its own small view. Alpha/scaleX are stepped at ~20fps from the main
+     * handler: a 60fps animation (canvas redraw or view property animation) made the whole
+     * window replay 60 times a second and cost ~30% CPU on the phone.
+     */
+    private final class CaretView extends View {
+        static final int BOX_WIDTH = 96;
+        static final int BOX_HEIGHT = 720;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float halfHeight;
+        private float baseWidth;
+        private boolean breathing;
+
+        private final Runnable breathTick = new Runnable() {
+            @Override
+            public void run() {
+                if (!breathing) return;
+                long now = SystemClock.uptimeMillis();
+                float phase = (now % CURSOR_BREATH_MS) / (float) CURSOR_BREATH_MS;
+                float breath = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2f);
+                setAlpha(0.40f + 0.60f * breath);
+                setScaleX(0.86f + 0.14f * breath);
+                MAIN.postDelayed(this, CURSOR_FRAME_MS);
+            }
+        };
+
+        CaretView(Context context) {
+            super(context);
+            setClickable(false);
+            setFocusable(false);
+            paint.setColor(CHINA_RED);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setAlpha(255);
+        }
+
+        void place(float centerX, float centerY, float half, float width) {
+            halfHeight = half;
+            baseWidth = width;
+            setX(centerX - BOX_WIDTH / 2f);
+            setY(centerY - BOX_HEIGHT / 2f);
+            if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
+            invalidate();
+            if (!breathing) {
+                breathing = true;
+                MAIN.removeCallbacks(breathTick);
+                MAIN.post(breathTick);
+            }
+        }
+
+        void stop() {
+            breathing = false;
+            MAIN.removeCallbacks(breathTick);
+            setAlpha(1f);
+            if (getVisibility() != INVISIBLE) setVisibility(INVISIBLE);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stop();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            // Alpha (0.40-1.00) and width (x0.86-1.00) are set by breathTick.
+            float clampedHalf = Math.min(halfHeight, BOX_HEIGHT / 2f - baseWidth / 2f - 2f);
+            paint.setStrokeWidth(baseWidth);
+            float cx = BOX_WIDTH / 2f;
+            float cy = BOX_HEIGHT / 2f;
+            canvas.drawLine(cx, cy - clampedHalf, cx, cy + clampedHalf, paint);
         }
     }
 
@@ -1037,11 +1154,19 @@ final class CopyOverlay extends FrameLayout {
             float x = glyph.left + glyph.glyphOffsetX;
             canvas.drawText(typed, x, placed.inputBaseline + (glyph.baseline - line.baseline), paint);
         }
-        if (line == activeLine && editor.hasFocus()) drawCursor(canvas, placed, slots);
     }
 
-    private void drawCursor(Canvas canvas, PlacedLine placed, List<Glyph> slots) {
-        if (slots.isEmpty()) return;
+    private static final class CaretSpec {
+        float x;
+        float yCenter;
+        float halfHeight;
+        float baseWidth;
+    }
+
+    /** Caret geometry for the active pair, in page coordinates (same space as the glyphs). */
+    private CaretSpec caretSpec(PlacedLine placed) {
+        List<Glyph> slots = placed.line.requiredGlyphs();
+        if (slots.isEmpty()) return null;
         Editable text = editor.getText();
         String content = text == null ? "" : text.toString();
         int sel = Math.max(0, editor.getSelectionStart());
@@ -1062,30 +1187,22 @@ final class CopyOverlay extends FrameLayout {
         SourceLine line = placed.line;
         float envelopeTop = line.top - line.baseline;
         float envelopeBottom = line.bottom - line.baseline;
+        CaretSpec spec = new CaretSpec();
+        spec.x = x;
+        spec.yCenter = placed.inputBaseline + (envelopeTop + envelopeBottom) / 2f;
         // Keep the caret short: height = 1.0 x textSize, reaching only a little past the ink.
-        float yCenter = placed.inputBaseline + (envelopeTop + envelopeBottom) / 2f;
-        float halfHeight = textSize * 0.5f;
-        float yTop = yCenter - halfHeight;
-        float yBottom = yCenter + halfHeight;
+        spec.halfHeight = textSize * 0.5f;
+        spec.baseWidth = Math.max(2f, textSize * 0.10f);
+        return spec;
+    }
 
-        // Gentle breathing/heartbeat: smooth fade between 0.4 and 1.0 with a tiny width pulse.
-        long now = SystemClock.uptimeMillis();
-        float phase = (now % CURSOR_BREATH_MS) / (float) CURSOR_BREATH_MS;
-        float breath = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2f);
-        float alpha = 0.40f + 0.60f * breath;
-        float baseWidth = Math.max(2f, textSize * 0.10f);
-        float width = baseWidth * (0.86f + 0.14f * breath);
-
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(CHINA_RED);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeWidth(width);
-        paint.setAlpha(Math.round(255f * alpha));
-        canvas.drawLine(x, yTop, x, yBottom, paint);
-        // The glyphs live in CopyCanvas, so that child (not this FrameLayout) must be
-        // scheduled for the next frame; invalidating CopyOverlay alone never redraws it.
-        canvasView.postInvalidateOnAnimation();
+    private void applyCaret(CaretSpec spec, float sx, float sy) {
+        if (caretView == null) return;
+        if (spec == null) {
+            caretView.stop();
+            return;
+        }
+        caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
     /** Faint reader-ink underlay: the sentence being copied. */

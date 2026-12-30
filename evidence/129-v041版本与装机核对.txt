@@ -1,0 +1,12 @@
+抄书证道 v0.4.1（versionCode 7）版本与装机核对（2026-12-31 00:22）
+
+APK：copy-mode\module\app\build\outputs\apk\release\app-release.apk
+字节：209915
+sha256：f89af3a56215cbaeeb6ee9a9db6008adfba6aa09beb6a8609c760c97f5fb4abf（本地构建产物；设备 dumpsys package：versionCode=7，lastUpdateTime=2026-12-31 00:16:48）
+本版 = 自查轮第 4 次迭代（v0.4.1-d，定稿）：
+- CaretView 呼吸改为 主线程 Handler 每 50ms 步进 alpha/scaleX（≈20fps，1.2s 正弦，最低 0.40、宽 ×0.86↔×1.00）
+- relayoutForKeyboard 重排前取 caretGraphemeIndex()，setPageWindow 后 moveCursorToGrapheme() 还原选区
+- CopyStore.saveNow 走单线程 IO 队列（IO.submit(...).get()），避免与更早的 saveAsync 乱序
+- 去掉 ObjectAnimator/AccelerateDecelerateInterpolator 依赖，改 static final CURSOR_FRAME_MS=50L 常量
+真机（f2cf833f）：Legado pid 14010 在抄书模式；守护 legadocopy_watch pid 29003 正常运行，
+heartbeat 00:22:23：up=13278s bat=47% vector=2142 legado=14010 dis=7 cb=0，incidents 0，到期 2027-01-06 23:40:41。

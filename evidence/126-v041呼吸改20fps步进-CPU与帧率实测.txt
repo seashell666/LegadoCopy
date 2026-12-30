@@ -1,0 +1,22 @@
+抄书证道 v0.4.1 呼吸光标 CPU / 帧率实测（小米 11 / f2cf833f，2026-12-31 00:0x–00:22）
+场景：抄书模式静止，只有光标在呼吸；同一行「空中褪去，太阳跃」。
+
+对照组（同一台机、同一页面）：
+- v0.4.0 定稿（CopyCanvas 逐帧 postInvalidateOnAnimation + 整屏 onDraw）
+  进程 %CPU 32–44；main 27.5%；gfxinfo 60fps（304 帧/5s）
+- v0.4.1-a（独立 CaretView 逐帧 postInvalidateOnAnimation）
+  28–32；RenderThread 19–25；main 8–10
+- v0.4.1-b（CaretView + ObjectAnimator(alpha, scaleX) 600ms REVERSE 无限）
+  21–36；RenderThread 17–20；main 7–9；302 帧/5s
+- v0.4.1-c（再给 CopyCanvas setLayerType(LAYER_TYPE_HARDWARE, null)）
+  28.5–31；304 帧/5s
+- v0.4.1-d（定稿：去掉逐帧动画属性，主线程 Handler 每 50ms 步进 alpha/scaleX ≈20fps，仍 1.2s 正弦呼吸 α 0.40↔1.00、宽 ×0.86↔×1.00）
+  进程 %CPU 11.1 / 15.0 / 14.0 / 13.0（00:17 安装后 4 次采样）
+  重启 Legado 复测（00:22）：7.4 / 11.0 / 16.0
+  线程：RenderThread 6.8–9.0，main 4.5–6.8
+  dumpsys gfxinfo（安装后累计）：Total frames 399，Janky 20 (5.01%)，50th 6ms / 90th 12ms / 99th 150ms，50th gpu 2ms / 90th 5ms / 99th 11ms
+- 对照：退出抄书模式（普通阅读页）0 帧、0% CPU
+
+观察：只要该窗口每帧都在出帧（不管是重绘 canvas 还是 View 属性动画），每一帧约 0.5–0.7% CPU；
+期间 logcat 里 RenderThread 每 ~50ms 打一条 MIUI 的 "FPS-BOOST: notifyQueue load error"（与帧同步）。
+结论：把呼吸从 60fps 降到 20fps（每周期 24 步）后进程 CPU 约降 55–60%，未做到 0；再降帧（如 12fps）呼吸会出现可见台阶，停在 20fps。
