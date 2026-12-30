@@ -1,0 +1,8 @@
+v0.8.1 版本/装机/数据还原核对（2026-12-31）
+APK: C:\Users\Administrator\Doubao\chats\2026-12-22\new-chat-1\copy-mode\module\app\build\outputs\apk\release\app-release.apk
+size: 211279 bytes
+sha256: acd978f3b984e7392db8253d2774538278b8d996fe562d5ab6cc9800b67cc468
+device dumpsys: versionCode=13 minSdk=26 targetSdk=34 | versionName=0.8.1 | lastUpdateTime=2026-12-31 02:58:41
+user store md5: 58b326266987624c5c53ec967cad94ce  /data/user/0/io.github.autsunset.legadovox/files/legado_copy/3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+user store backup: v080\store-user-now.json md5=58b326266987624c5c53ec967cad94ce
+store 已在 03:01 还原为贝壳真实进度（58b32626…），临时文件 /data/local/tmp/{x.apk,store-test.json,store_restore.json,store_now.json} 已删除。

@@ -1,0 +1,12 @@
+v0.8.1 整屏底色统一：抄书进入时临时改 Vox 自身 bgStr/bgType 并触发 styleConfig 重建；退出恢复。真机 logcat（PID 8856，2026-12-31 03:00:21–03:01:12）：
+12-31 03:00:21.342  8856  8856 I LegadoCopy: paper tint: reader bgType 0 -> 0, bgStr #27ff8888 -> #FFE2EA
+12-31 03:00:21.343  8856  8856 I LegadoCopy: paper tint: style config rebuilt (tint)
+12-31 03:00:21.354  8856  8856 I LegadoCopy: copy mode entered
+12-31 03:00:21.382  8856  8856 I LegadoCopy: sampled reader background=0xffffcdcc
+12-31 03:00:21.383  8856  8856 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7, paperTinted=true
+12-31 03:01:12.870  8856  8856 I LegadoCopy: paper tint restored: bgType 0, bgStr #27ff8888
+12-31 03:01:12.872  8856  8856 I LegadoCopy: paper tint: style config rebuilt (restore)
+12-31 03:01:12.872  8856  8856 I LegadoCopy: copy mode exited
+
+补充：退出抄书后真机截图 t2-restored.png 取色：header(720,150)=(255,205,204)、body(720,1800)=(255,205,204)，与进入前的旧底色 #FFCDCC 一致（恢复成功）。
+进入抄书后候选1截图取色：y=100..1900 全部 (255,226,234)=#FFE2EA，包括状态栏/标题栏「‹ 第1章 初入」/正文/键盘上方底部。

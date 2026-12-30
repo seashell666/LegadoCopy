@@ -36,6 +36,15 @@ final class ReaderHook {
     private static boolean pendingEnterFirst;
     private static boolean pendingEnterAny;
 
+    // v0.8.1: while copy mode is up, the reader's own paper color is temporarily switched to
+    // COPY_BG_PINK in memory (ReadBookConfig.durConfig.bgStr / bgType), so Vox paints the whole
+    // screen — chapter header strip included — with the same pink our body underlay uses.
+    private static Object paperConfig;
+    private static String paperOldBgStr;
+    private static int paperOldBgType;
+    private static boolean paperTintActive;
+    private static boolean paperTintFailed;
+
     private ReaderHook() {}
 
     private static final BroadcastReceiver toggleReceiver = new BroadcastReceiver() {
@@ -229,6 +238,7 @@ final class ReaderHook {
     private static void detach() {
         clearPendingEnter();
         closeOverlay();
+        restorePaperTint();
         attached = false;
         MAIN.removeCallbacks(heartbeat);
         publishReaderState();
@@ -434,6 +444,78 @@ final class ReaderHook {
         }, 3000L);
     }
 
+    /** v0.8.1: temporarily tint the reader's own paper color in memory while copy mode is up. */
+    static boolean applyPaperTint(int color) {
+        if (paperTintActive) return true;
+        if (paperTintFailed || controller == null || appClassLoader == null) return false;
+        Object durConfig = null;
+        String oldStr = null;
+        int oldType = 0;
+        try {
+            Class<?> configClass = XposedHelpers.findClass(
+                    "io.legado.app.help.config.ReadBookConfig", appClassLoader);
+            Object readBookConfig = XposedHelpers.getStaticObjectField(configClass, "INSTANCE");
+            durConfig = XposedHelpers.callMethod(readBookConfig, "getDurConfig");
+            oldStr = (String) XposedHelpers.getObjectField(durConfig, "bgStr");
+            oldType = XposedHelpers.getIntField(durConfig, "bgType");
+            String hex = String.format("#%06X", 0xFFFFFF & color);
+            XposedHelpers.setObjectField(durConfig, "bgStr", hex);
+            XposedHelpers.setObjectField(durConfig, "bgType", Integer.valueOf(0));
+            paperConfig = durConfig;
+            paperOldBgStr = oldStr;
+            paperOldBgType = oldType;
+            paperTintActive = true;
+            CopyModule.log("paper tint: reader bgType " + oldType + " -> 0, bgStr " + oldStr + " -> " + hex);
+            rebuildStyleConfig("tint");
+            return true;
+        } catch (Throwable t) {
+            paperTintFailed = true;
+            paperTintActive = false;
+            // Best-effort rollback if only one of the two fields was changed.
+            if (durConfig != null) {
+                try {
+                    if (oldStr != null) XposedHelpers.setObjectField(durConfig, "bgStr", oldStr);
+                } catch (Throwable ignored) {}
+                try {
+                    XposedHelpers.setObjectField(durConfig, "bgType", Integer.valueOf(oldType));
+                } catch (Throwable ignored) {}
+            }
+            paperConfig = null;
+            paperOldBgStr = null;
+            CopyModule.error("paper tint apply failed; falling back to sampled gradient", t);
+            return false;
+        }
+    }
+
+    static void restorePaperTint() {
+        if (!paperTintActive) return;
+        paperTintActive = false;
+        try {
+            if (paperConfig != null) {
+                XposedHelpers.setObjectField(paperConfig, "bgStr", paperOldBgStr);
+                XposedHelpers.setObjectField(paperConfig, "bgType", Integer.valueOf(paperOldBgType));
+            }
+            CopyModule.log("paper tint restored: bgType " + paperOldBgType + ", bgStr " + paperOldBgStr);
+            if (controller != null && appClassLoader != null) rebuildStyleConfig("restore");
+        } catch (Throwable t) {
+            CopyModule.error("paper tint restore failed", t);
+        } finally {
+            paperConfig = null;
+            paperOldBgStr = null;
+            paperOldBgType = 0;
+        }
+    }
+
+    private static void rebuildStyleConfig(String why) {
+        try {
+            Object viewModel = XposedHelpers.getObjectField(controller, "b");
+            XposedHelpers.callMethod(viewModel, "R");
+            CopyModule.log("paper tint: style config rebuilt (" + why + ")");
+        } catch (Throwable t) {
+            CopyModule.error("paper tint rebuild failed (" + why + ")", t);
+        }
+    }
+
     private static void enterOverlay(Object window) {
         try {
             ViewGroup content = activity.findViewById(android.R.id.content);
@@ -447,6 +529,7 @@ final class ReaderHook {
             CopyModule.log("copy mode entered");
         } catch (Throwable t) {
             overlay = null;
+            restorePaperTint();
             CopyModule.error("enter copy mode failed", t);
         }
     }
@@ -481,6 +564,7 @@ final class ReaderHook {
             ViewGroup content = activity.findViewById(android.R.id.content);
             content.removeView(old);
         }
+        restorePaperTint();
         CopyModule.log("copy mode exited");
     }
 

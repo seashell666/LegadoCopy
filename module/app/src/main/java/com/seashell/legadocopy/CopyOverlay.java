@@ -5,7 +5,9 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -46,8 +48,17 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Source text to be copied: "韵味紫" #7B2CBF (candidate 1 of 4 previewed in v0.6.0); wrong input and the caret stay China red, correct input keeps reader ink. */
-    private static final int SOURCE_PURPLE = 0xFF7B2CBF;
+    /** Source text to be copied: 葡萄紫 #6F2DA8 (贝壳 v0.8.0 选定，v0.6.0 四候选里的候选3); wrong input and the caret stay China red, correct input keeps reader ink. */
+    private static final int SOURCE_PURPLE = 0xFF6F2DA8;
+    /**
+     * Copy-mode paper pink (v0.8.0): the reader's own #FFCDCC is a saturated coral pink that
+     * fights with the 葡萄紫 source text. While copy mode is active the page body gets its own
+     * softer, lighter pink instead (the reader header above the body keeps the app's color).
+     * v0.8.0 previews 4 candidates for 贝壳 to pick; default = 候选1 樱花牛奶 #FFE2EA.
+     */
+    private static final int COPY_BG_PINK = 0xFFFFE2EA;
+    /** Height of the old-pink -> COPY_BG_PINK transition right under the reader header. */
+    private static final float COPY_BG_FADE_PX = 160f;
     /** Soft "breathing" caret: full cycle length in milliseconds (2000ms = 30 breaths per minute). */
     private static final long CURSOR_BREATH_MS = 2000L;
     /**
@@ -64,6 +75,7 @@ final class CopyOverlay extends FrameLayout {
     private final Class<?> textElementClass;
     private final CopyCanvas canvasView;
     private final HiddenEditText editor;
+    private final boolean paperTinted;
     private final Map<String, Typeface> typefaces = new HashMap<>();
 
     private Object pageWindow;
@@ -75,6 +87,8 @@ final class CopyOverlay extends FrameLayout {
     private int copyPageIndex;
     private SourceLine activeLine;
     private boolean reviewMode;
+    /** Grapheme length of the active line's last committed (non-composing) text. */
+    private int committedLength;
     private boolean suppressText;
     private int lastEditStart;
     private int lastEditBefore;
@@ -179,6 +193,7 @@ final class CopyOverlay extends FrameLayout {
             }
             return insets;
         });
+        paperTinted = ReaderHook.applyPaperTint(COPY_BG_PINK);
         setPageWindow(pageWindow, 0, true, null);
         startBackgroundSample();
     }
@@ -602,6 +617,7 @@ final class CopyOverlay extends FrameLayout {
         try {
             editor.setText(value == null ? "" : value);
             editor.setSelection(editor.getText().length());
+            committedLength = graphemeCount(editor.getText().toString());
         } finally {
             suppressText = false;
         }
@@ -612,10 +628,10 @@ final class CopyOverlay extends FrameLayout {
         boolean composing = isComposing();
         String value = editable.toString();
         int required = activeLine.requiredCount();
-        // Was the line already full before this edit? (e.g. we came back to a finished, wrong
-        // line in review mode and the user keeps typing at the tail to move on.)
-        int lengthBefore = editable.length() - lastEditCount + lastEditBefore;
-        boolean wasFullBefore = lengthBefore >= required;
+        // Was the line already full before this edit? Use the last committed (non-composing)
+        // length: IME composing text would otherwise inflate editable.length() and make a
+        // normal "fill the last slot" edit look like typing on an already-full line.
+        boolean wasFullBefore = committedLength >= required;
         boolean advanceByExtra = false;
         String overflow = "";
         boolean overflowAtTail = false;
@@ -643,6 +659,14 @@ final class CopyOverlay extends FrameLayout {
         canvasView.invalidate();
         if (composing) return;
 
+        // v0.8.0: "review" only means "we landed on a line that was already full, so don't jump
+        // just because it is full". Once the user deletes anything (line is no longer full) the
+        // line is back to normal typing: refilling it auto-advances and carries the overflow.
+        if (reviewMode && !isFull(activeLine)) {
+            reviewMode = false;
+            CopyModule.log("review cleared: line no longer full");
+        }
+
         if (!overflow.isEmpty() && overflowAtTail) {
             if (wasFullBefore) {
                 // A finished line (even one with mistakes, re-entered via backspace) only
@@ -663,7 +687,7 @@ final class CopyOverlay extends FrameLayout {
             pendingOverflow = "";
         }
         if (isFull(activeLine) && !advancePosted) {
-            if (!reviewMode || isAllCorrect(activeLine) || advanceByExtra) {
+            if (!reviewMode || !wasFullBefore || isAllCorrect(activeLine) || advanceByExtra) {
                 advancePosted = true;
                 final int requestId = ++advanceRequestId;
                 MAIN.post(() -> {
@@ -678,6 +702,7 @@ final class CopyOverlay extends FrameLayout {
                 pendingOverflow = "";
             }
         }
+        committedLength = graphemeCount(value);
     }
 
     void manualNextLine() {
@@ -1084,10 +1109,12 @@ final class CopyOverlay extends FrameLayout {
             CopyModule.log("reader background: mean=0x" + Integer.toHexString(meanColor)
                     + ", drawable=" + (drawable == null ? "null" : drawable.getClass().getName())
                     + ", drawableColor=0x" + Integer.toHexString(drawableColor)
-                    + ", base=0x" + Integer.toHexString(windowBaseColor()));
+                    + ", base=0x" + Integer.toHexString(windowBaseColor())
+                    + ", paperTinted=" + paperTinted);
         }
         if (meanColor == 0) meanColor = 0xFFF7F3EE;
         canvas.save();
+        float clipTop = 0f;
         if (originalPage != null) {
             // Keep the app's chapter header visible. Only the original body area needs
             // an opaque underlay; covering the whole window would erase that header.
@@ -1095,9 +1122,33 @@ final class CopyOverlay extends FrameLayout {
             if (!sourceLines.isEmpty()) bodyTop = Math.min(bodyTop, sourceLines.get(0).top);
             float pageHeight = floatField(originalPage, "e");
             float scaleY = pageHeight > 0 ? getHeight() / pageHeight : 1f;
-            canvas.clipRect(0, Math.max(0f, bodyTop * scaleY - 2f), getWidth(), getHeight());
+            clipTop = Math.max(0f, bodyTop * scaleY - 2f);
+            canvas.clipRect(0, clipTop, getWidth(), getHeight());
         }
-        if (drawable instanceof ColorDrawable) {
+        if (COPY_BG_PINK != 0 && paperTinted) {
+            // v0.8.1: Vox itself now paints the whole screen with this same color (temporary
+            // in-memory bgStr/bgType override), so the body underlay can be one flat color —
+            // header strip above the clip stays transparent and shows Vox's matching pink.
+            canvas.drawColor(COPY_BG_PINK);
+        } else if (COPY_BG_PINK != 0) {
+            // Fallback if the reader config override could not be applied: fade from the
+            // sampled header pink into the copy pink to avoid a hard seam.
+            int seamColor = sampledBackground != null
+                    ? sampledBackground
+                    : (drawable instanceof ColorDrawable
+                            ? compositeOverBase(((ColorDrawable) drawable).getColor(), windowBaseColor())
+                            : (0xFF000000 | (meanColor & 0x00FFFFFF)));
+            float fadeEnd = clipTop + COPY_BG_FADE_PX;
+            if (clipTop > 0f && fadeEnd < getHeight()) {
+                Paint fade = new Paint();
+                fade.setShader(new LinearGradient(0, clipTop, 0, fadeEnd,
+                        seamColor, COPY_BG_PINK, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, clipTop, getWidth(), getHeight(), fade);
+                fade.setShader(null);
+            } else {
+                canvas.drawColor(COPY_BG_PINK);
+            }
+        } else if (drawable instanceof ColorDrawable) {
             if (sampledBackground != null) {
                 canvas.drawColor(sampledBackground);
             } else {

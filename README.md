@@ -658,3 +658,33 @@ Legado Vox 于 2026-12-27 自动升级到 **1.4.0 / versionCode 10028**，R8 重
 - `versionCode 11` / `0.7.0`；APK 210035 字节，sha256 `ad97ef46…`；真机 lastUpdateTime 02:15:44。
 - 贝壳 02:12:05 自己删改后 store `8bd4859d…`（第1行「空中退去」4字、第2行空、lastLineKey 0:1419:640c0a12）；测试用夹具来自 01:57 状态，测完原样还原并核对 md5。
 - 遗留未变：删字恢复原文/整页原文全消失待真机单独验证；重启自启、重启后模块失效根因未解；标点宽松规则；中文整句脚本回归未做。
+## 23. 第十一轮：四款抄书纸底色候选 + 按 Vox 源码统一整屏底色 + 修「暖暖的晨曦」卡行/吃字（2026-12-31，v0.8.1）
+
+完整记录见 **`docs\验证报告-第十一轮-20261231.md`**，证据 `evidence\157`–`171`。
+
+### 23.1 Vox 1.4.0 底色分配（查源码，不再试错）
+- 源码仓库 `https://github.com/Autsunset/legado-vox` tag `1.4.0`（`2fd9ffbe`，工作树 `vox-140\`）。
+- 链路：`ReadBookConfig.durConfig.bgType/bgStr` → `ReadBookViewModel.buildStyleConfig()`（L1940）→ `rebuildReadConfigSnapshots()`（L699）写 `uiState.styleConfig` → `ReadBookRouteScreen.kt` L609-632（bgType!=0 为图片底，纯色时 `readerPlaceholderColor=Color(parseColor(bgStr))`）→ `ReaderCanvasSurface.kt` L1045 整屏 `.background(backgroundColor)`（标题栏/正文/底部同一块，快照 key 含 backgroundColor，改色即重绘）。
+- 1.4.0 混淆映射：`bx.yw`=ReadBookStyleConfig（`d`=bgType，`f9793e`=bgStr）；`bx.zw.M0`=styleConfig；`bx.ay.j()`=buildStyleConfig；`bx.ay.R()`=rebuildReadConfigSnapshots（更新 `L0` StateFlow）。
+- 贝壳原 `bgStr=#27ff8888`（alpha 0x27）、`bgType=0` → 画面旧 `#FFCDCC`。旧 overlay 只盖正文（clipTop 以下），标题栏那条露出 Vox 用旧 bgStr 画的底 → 接缝；v0.8.0 的 160px 渐变只是遮缝补丁。
+- **v0.8.1 正解**：进抄书在内存把 `durConfig.bgStr` 改成候选粉、`bgType=0`，调 `bx.ay.R()` → Vox 自己整屏换成新粉色；退出写回 `#27ff8888` 再调一次 `R()`。不写盘；失败才回退 v0.8.0 渐变兜底。真机日志与取色见 evidence 162/163。
+
+### 23.2 四款「青春粉」候选（整屏同色，配葡萄紫 `#6F2DA8`）
+| # | 名字 | 色号 | 紫/墨/红对比度 | 理由 |
+|---|---|---|---|---|
+| 1 | 樱花牛奶（**默认，我的首选**） | `#FFE2EA` | 6.62 / 8.35 / 3.96 | 偏冷樱粉奶白，同属红紫家族衬得紫更透亮、有少女感；比旧底浅一档、饱和度降近一半，久看不累 |
+| 2 | 白桃汽水 | `#FFE5D6` | 6.66 / 8.40 / 3.99 | 暖调白桃粉，白桃+葡萄像果味汽水，元气清爽、最有校园青春感 |
+| 3 | 荔枝雾粉 | `#F8E3E6` | 6.54 / 8.25 / 3.91 | 最淡最雾、饱和度最低，像剥壳荔枝半透白粉，最安静省眼，但淡雅多于甜美 |
+| 4 | 莓果奶霜 | `#FFD6E1` | 6.10 / 7.69 / 3.65 | 四款里最粉最甜，往玫瑰莓果推，甜妹感最强、最接近旧底浓度 |
+- 旧底 `#FFCDCC`：紫 5.68/墨 7.16/红 3.40、亮度 .693。四款实拍取色 header(720,150)=body(720,900)=bottom(720,1900)=目标色（evidence 162）。并列对比图 evidence 157，单张 158–161。等贝壳 4 选 1。
+
+### 23.3 「暖暖的晨曦」卡行 / 曦被吃（v0.8.0 修复，0.8.1 同包验证）
+- 根因：`reviewMode` 只在 `setActiveLine` 赋值（满行落点/退格回上一行/重启恢复），用户删字到不满格后**从不清除**；满行带错时 `review=true` 且 `isAllCorrect=false` → 不 advance 并清空 `pendingOverflow`，溢出的「曦」被丢。另 v0.7.0 `lengthBefore` 被 composing 文本污染。
+- 修复：新增 `committedLength`（非 composing 提交长度），`wasFullBefore = committedLength >= required`；`composing` 返回后若 `reviewMode && !isFull(activeLine)` → `reviewMode=false`；溢出 carry 与满行额外输入逻辑不变。
+- 真机（夹具 `59587d9e…`）：进入 `review=true` → DEL 1 次日志 `review cleared: line no longer full` → 删到 4 字「出树梢」剩余原文补回 → `input text abcde` 第 4 键补满自动进「曦撒在河面上。」（`required=7, review=false`）、第 5 键落到下一行（evidence 164–168）。
+- 未完成：单次中文整句 commitText（5 字）的 carry 未能在真机复现（ADB 只逐键、非 ASCII `input text` 报 NPE），待贝壳真实输入法打一句确认「曦」进下一行。
+
+### 23.4 版本/收尾
+- `versionCode 13` / `0.8.1`；APK 211279 字节，sha256 `acd978f3…`；真机 lastUpdateTime 02:58:41。
+- 贝壳 store 已还原 `58b32626…`（= v080\store-user-now.json，她 02:31 进度，未变）；本轮临时文件已清理。
+- 遗留未变：重启自启/重启后模块失效根因未解（守护只记录）、删字恢复原文/整页原文全消失未单独回归、静止 CPU 20fps≈11–16% 未归零、标点宽松、中文整句脚本回归未做；新增单次中文整句 commit 待真机确认、夜间/EInk 底色未改。

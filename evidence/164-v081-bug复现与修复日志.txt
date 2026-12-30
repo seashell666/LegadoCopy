@@ -1,0 +1,31 @@
+v0.8.1 真机复现与修复验证（夹具 store 59587d9e…，0.8.1/versionCode 13 最终安装包）
+流程：进入抄书（review=true）→ DEL×1 → DEL×3 至 4 字 → input text abcde（逐键输入）→ 第4键补满自动进入下一行，第5键落在下一行。
+
+12-31 03:00:16.476  8856  8856 I LegadoCopy: reader attached, pageWindow=false
+12-31 03:00:21.342  8856  8856 I LegadoCopy: paper tint: reader bgType 0 -> 0, bgStr #27ff8888 -> #FFE2EA
+12-31 03:00:21.343  8856  8856 I LegadoCopy: paper tint: style config rebuilt (tint)
+12-31 03:00:21.343  8856  8856 I LegadoCopy: source[0] baseline=498.14398, advance=301.3106, text=薄，陆江仙蓦然惊
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[1] baseline=799.4546, advance=301.31067, text=醒，月牙已经从天
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[2] baseline=1100.7653, advance=301.31055, text=空中褪去，太阳跃
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[3] baseline=1402.0758, advance=301.31067, text=出树梢，暖暖的晨
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[4] baseline=1703.3865, advance=444.25342, text=曦撒在河面上。
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[5] baseline=2147.64, advance=444.25317, text=　　“好快。”
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[6] baseline=2591.893, advance=301.3108, text=　　陆江仙喜不自
+12-31 03:00:21.344  8856  8856 I LegadoCopy: source[7] baseline=2893.2039, advance=204.2041, text=禁，仔细感受之
+12-31 03:00:21.344  8856  8856 I LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=2,2,2,2
+12-31 03:00:21.344  8856  8856 I LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+12-31 03:00:21.354  8856  8856 I LegadoCopy: copy mode entered
+12-31 03:00:21.382  8856  8856 I LegadoCopy: sampled reader background=0xffffcdcc
+12-31 03:00:21.383  8856  8856 I LegadoCopy: reader background: mean=0x27ff8888, drawable=android.graphics.drawable.ColorDrawable, drawableColor=0x27ff8888, base=0xfffff8f7, paperTinted=true
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[0] baseline=498.14398, advance=301.3106, text=薄，陆江仙蓦然惊
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[1] baseline=799.4546, advance=301.31067, text=醒，月牙已经从天
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[2] baseline=1100.7653, advance=301.31055, text=空中褪去，太阳跃
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[3] baseline=1402.0758, advance=301.31067, text=出树梢，暖暖的晨
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[4] baseline=1703.3865, advance=444.25342, text=曦撒在河面上。
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[5] baseline=2147.64, advance=444.25317, text=　　“好快。”
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[6] baseline=2591.893, advance=301.3108, text=　　陆江仙喜不自
+12-31 03:00:21.560  8856  8856 I LegadoCopy: source[7] baseline=2893.2039, advance=204.2041, text=禁，仔细感受之
+12-31 03:00:21.560  8856  8856 I LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+12-31 03:00:21.560  8856  8856 I LegadoCopy: active line required=8, review=true, text=出树梢，暖暖的晨
+12-31 03:00:35.380  8856  8856 I LegadoCopy: review cleared: line no longer full
+12-31 03:00:38.574  8856  8856 I LegadoCopy: active line required=7, review=false, text=曦撒在河面上。

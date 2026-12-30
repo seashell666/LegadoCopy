@@ -1,0 +1,150 @@
+Legado Vox 1.4.0 源码（tag 1.4.0 = 2fd9ffbe）中背景色分配的关键位置
+仓库：https://github.com/Autsunset/legado-vox ；本机浅克隆工作树：copy-mode\vox-140\app\src\main\java\io\legado\app
+
+==== ReadBookRouteScreen.kt 顶部背景色计算：bgType/bgStr → readerPlaceholderColor / readerSurfaceColor (604-636) ====
+ 604:             withFrameNanos { }
+ 605:             contentFrameTracker.report(ReaderStartupFramePhase.CONTENT)
+ 606:         }
+ 607:     }
+ 608: 
+ 609:     val readStyleMode = resolveReadStyleMode(isEInkMode = isEInkMode, isNightTheme = isDarkTheme)
+ 610:     val backgroundType = when (readStyleMode) {
+ 611:         ReadStyleMode.Day -> state.styleConfig.bgType
+ 612:         ReadStyleMode.Night -> state.styleConfig.bgTypeNight
+ 613:         ReadStyleMode.EInk -> state.styleConfig.bgTypeEInk
+ 614:     }
+ 615:     val backgroundValue = when (readStyleMode) {
+ 616:         ReadStyleMode.Day -> state.styleConfig.bgStr
+ 617:         ReadStyleMode.Night -> state.styleConfig.bgStrNight
+ 618:         ReadStyleMode.EInk -> state.styleConfig.bgStrEInk
+ 619:     }
+ 620:     val usesImageBackground = backgroundType != 0
+ 621:     // 纯色底直接使用当前模式的颜色，避免上一次加载的背景再次盖住它。
+ 622:     val readerBackgroundImage = readerBackground.drawable.takeIf { usesImageBackground }
+ 623:     // Only image backgrounds need a neutral placeholder independent of asynchronous color extraction.
+ 624:     val readerPlaceholderColor = if (usesImageBackground) {
+ 625:         LegadoTheme.colorScheme.surface
+ 626:     } else {
+ 627:         runCatching { Color(android.graphics.Color.parseColor(backgroundValue)) }
+ 628:             .getOrDefault(if (readStyleMode == ReadStyleMode.Night) Color.Black else Color.White)
+ 629:     }
+ 630:     val readerSurfaceColor = if (usesImageBackground) {
+ 631:         readerBackground.meanColorArgb.takeIf { it != 0 }?.let(::Color) ?: readerPlaceholderColor
+ 632:     } else readerPlaceholderColor
+ 633:     val readerEntranceSettled = animatedVisibilityScope?.transition?.let { transition ->
+ 634:         !transition.isRunning &&
+ 635:             transition.currentState == EnterExitState.Visible &&
+ 636:             transition.targetState == EnterExitState.Visible
+
+==== ReadBookRouteScreen.kt 根容器背景 (680-690) ====
+ 680:                 animatedVisibilityScope = animatedVisibilityScope,
+ 681:                 sharedCoverKey = sharedCoverKey,
+ 682:                 displayCornerRadiusPx = displayCornerRadiusPx,
+ 683:                 density = density,
+ 684:             )
+ 685:             .background(readerPlaceholderColor)
+ 686:     ) {
+ 687:         Box(
+ 688:             Modifier
+ 689:                 .fillMaxSize()
+ 690:                 .onSizeChanged { size ->
+
+==== ReaderCanvasSurface.kt 入参 backgroundColor (205-215) ====
+ 205: fun ReaderCanvasSurface(
+ 206:     hostPages: ReaderPageWindow,
+ 207:     redrawRevision: Long,
+ 208:     transitionMode: ReaderTransitionMode,
+ 209:     /** 翻页动画速度挡位；只改折算基准时长，不改变动画种类与几何。 */
+ 210:     pageTurnSpeed: ReaderPageTurnSpeed,
+ 211:     backgroundColor: Color,
+ 212:     backgroundImage: Drawable?,
+ 213:     backgroundRevision: Long,
+ 214:     backgroundImageAlpha: Float,
+ 215:     selectionColor: Color,
+
+==== ReaderCanvasSurface.kt 整屏 .background(backgroundColor)（标题栏/正文/底部共用同一底色来源） (1040-1048) ====
+1040:                     })
+1041:                 }
+1042:             }
+1043:         }
+1044:         .clipToBounds()
+1045:         .background(backgroundColor)
+1046:         // Foundation 在 API 28 以下将其降级为 no-op；这里无需另建低版本的昂贵位图快照。
+1047:         .magnifier(sourceCenter = { selectionMagnifierSource ?: Offset.Unspecified }, zoom = 1.2f)
+1048:         .pointerInput(transitionMode, current.widthPx, current.heightPx, configuredTouchSlopPx) {
+
+==== ReaderCanvasSurface.kt 页面快照 key 含 backgroundColor，改色即重绘 (1676-1688) ====
+1676:                 baseLayer = baseSnapshotLayer,
+1677:                 revealLayer = revealSnapshotLayer,
+1678:                 background = backgroundColor,
+1679:                 snapshotKey = { page, width, height ->
+1680:                     pageSnapshotKey(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
+1681:                         selectionColor, textAccentColor, textSelection, selectionPreviewStyle, width, height)
+1682:                 },
+1683:                 settled = { it.isSnapshotSettled(cachedImage) },
+1684:             ) { page ->
+1685:                 ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
+1686:                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
+1687:                     selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
+1688:             }
+
+==== ReadBookViewModel.kt rebuildReadConfigSnapshots()：由 ReadBookConfig.durConfig 重新 buildStyleConfig() (694-706) ====
+ 694:         }
+ 695:     }
+ 696: 
+ 697:     internal fun onReaderThemeApplied() = readBookStyleConfigRepository.notifyModeChanged()
+ 698: 
+ 699:     private fun rebuildReadConfigSnapshots() {
+ 700:         _uiState.update {
+ 701:             it.copy(
+ 702:                 styleConfig = buildStyleConfig(),
+ 703:                 sheetConfig = buildSheetConfig(),
+ 704:             )
+ 705:         }
+ 706:     }
+
+==== ReadBookViewModel.kt 更新 uiState.styleConfig (1903-1910) ====
+1903:                 previous = preferences
+1904:                 _readPreferences.value = preferences
+1905:                 refreshFromReadBook()
+1906:                 // 网格列数等阅读设置变化也须同步样式投影。
+1907:                 _uiState.update { it.copy(styleConfig = buildStyleConfig()) }
+1908:                 if (!preferences.hasMenuClickArea()) {
+1909:                     readSettingsRepository.setClickAction(PreferKey.clickActionMC, 0)
+1910:                 }
+
+==== ReadBookViewModel.kt buildStyleConfig() 读取 durConfig 的 bgType/bgStr (1938-1962) ====
+1938:     // --- State Sync ---
+1939: 
+1940:     private fun buildStyleConfig(): ReadBookStyleConfig {
+1941:         val config = ReadBookConfig
+1942:         val actualConfig = config.config
+1943:         val dur = config.durConfig
+1944:         val styleState = readBookStyleConfigRepository.currentState
+1945:         return ReadBookStyleConfig(
+1946:             styleSelect = config.styleSelect,
+1947:             styleName = dur.name.ifBlank { "文字" },
+1948:             bgAlpha = config.bgAlpha.toFloat(),
+1949:             bgType = dur.bgType,
+1950:             bgStr = dur.bgStr,
+1951:             darkStatusIcon = dur.getDarkStatusIcon(),
+1952:             bgTypeNight = dur.bgTypeNight,
+1953:             bgStrNight = dur.bgStrNight,
+1954:             darkStatusIconNight = dur.getDarkStatusIconNight(),
+1955:             bgTypeEInk = dur.bgTypeEInk,
+1956:             bgStrEInk = dur.bgStrEInk,
+1957:             darkStatusIconEInk = dur.getDarkStatusIconEInk(),
+1958:             textSize = config.textSize,
+1959:             textColor = dur.getTextColor(),
+1960:             textColorNight = dur.getTextColorNight(),
+1961:             textColorEInk = dur.getTextColorEInk(),
+1962:             textFont = config.textFont,
+
+==== 1.4.0 安装包（R8 混淆）对应关系（反编译 probe\actual-raw-140\sources） ====
+bx.yw            = ReadBookStyleConfig（字段 d=bgType, f9793e=bgStr, f9795g/f9796h=bgTypeNight/bgStrNight, f9798j/f9799k=EInk）
+bx.zw            = ReadBookUiState（字段 M0=bx.yw styleConfig；N0=bx.h00 设置面板预览配置）
+bx.ay.j()        = buildStyleConfig()：每次读取 ReadBookConfig.INSTANCE.getDurConfig() 的 bgType/bgStr
+bx.ay.R()        = rebuildReadConfigSnapshots()：j() + 设置面板配置 → _uiState.update { copy(styleConfig=…) }（字段 L0 为 MutableStateFlow<bx.zw>）
+io.legado.app.help.config.ReadBookConfig.Config：private final String bgStr / int bgType；getDurConfig() 返回当前在读样式
+v0.8.1 做法：抄书进入时在内存把 durConfig.bgStr 改为纸底色、bgType=0，调 bx.ay.R()；退出时写回 #27ff8888 再调一次 R()。
+用户原 bgStr=#27ff8888（alpha 0x27，半透明红）+ bgType=0 → 旧界面 #FFCDCC；之前 overlay 只盖正文区，标题栏由 Vox 用旧 bgStr 画，才有接缝；v0.8.0 的 160px 渐变只是遮缝补丁。
