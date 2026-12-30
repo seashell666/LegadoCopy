@@ -46,8 +46,7 @@ import de.robv.android.xposed.XposedHelpers;
 /** A reader-page overlay. Original glyph coordinates are reused for vertical copying alignment. */
 final class CopyOverlay extends FrameLayout {
     private static final int CHINA_RED = 0xFFE60012;
-    /** Source text is drawn at 80% reader ink, correct input at full reader ink, wrong input in China red; the caret stays China red. */
-    private static final float FADED_ALPHA = 0.8f;
+    /** Source text to be copied is full China red; correct input keeps reader ink (black), wrong input is China red; so is the caret. */
     /** Soft "breathing" caret: full cycle length in milliseconds. */
     private static final long CURSOR_BREATH_MS = 1200L;
     /**
@@ -545,11 +544,11 @@ final class CopyOverlay extends FrameLayout {
         float maxPair = contentHeight > 0f ? contentHeight / 2f - 0.5f : Float.MAX_VALUE;
         for (SourceLine line : sourceLines) {
             // Source line -> its own input line keeps one `advance`; input line -> NEXT source line
-            // is 1.5x that, so each source+input pair reads as one block.
-            // Two pairs must still fit on a copy page: a line whose original advance is extra large
-            // (paragraph breaks) is scaled down proportionally, keeping the same 1 : 1.5 ratio.
+            // is 2x that, so each source+input pair reads as one block with a wide breath below it.
+            // Two pairs must still fit on a copy page: everything is scaled down proportionally,
+            // keeping the same 1 : 2 ratio.
             float intra = line.advance;
-            float pairHeight = intra * 2.5f;
+            float pairHeight = intra * 3.0f;
             if (pairHeight > maxPair) {
                 float k = maxPair / pairHeight;
                 intra *= k;
@@ -1136,13 +1135,19 @@ final class CopyOverlay extends FrameLayout {
 
     private void drawLinePair(Canvas canvas, PlacedLine placed) {
         SourceLine line = placed.line;
-        for (Glyph glyph : line.glyphs) {
+        List<String> input = graphemes(line.input);
+        List<Glyph> slots = line.requiredGlyphs();
+        for (int gi = 0; gi < line.glyphs.size(); gi++) {
+            Glyph glyph = line.glyphs.get(gi);
+            // Once a slot is copied correctly its original glyph above disappears (the column
+            // stays empty); wrong or missing slots keep the original as a reference.
+            int slot = gi - line.requiredStart;
+            if (slot >= 0 && slot < slots.size() && slot < input.size()
+                    && !isWrong(glyph.value, input.get(slot))) continue;
             Paint paint = paintOriginal(glyph.style);
             canvas.drawText(glyph.value, glyph.left + glyph.glyphOffsetX,
                     placed.originalBaseline + (glyph.baseline - line.baseline), paint);
         }
-        List<String> input = graphemes(line.input);
-        List<Glyph> slots = line.requiredGlyphs();
         for (int i = 0; i < input.size() && i < slots.size(); i++) {
             Glyph glyph = slots.get(i);
             String typed = input.get(i);
@@ -1205,10 +1210,11 @@ final class CopyOverlay extends FrameLayout {
         caretView.place(spec.x * sx, spec.yCenter * sy, spec.halfHeight * sy, spec.baseWidth * sx);
     }
 
-    /** Faint reader-ink underlay: the sentence being copied. */
+    /** Source text being copied: full China red (same red wrong input used to turn). */
     private Paint paintOriginal(Object style) {
         Paint paint = basePaint(style);
-        paint.setAlpha(Math.round(paint.getAlpha() * FADED_ALPHA));
+        paint.setColor(CHINA_RED);
+        paint.setAlpha(255);
         return paint;
     }
 

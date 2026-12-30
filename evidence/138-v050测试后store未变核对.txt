@@ -1,0 +1,4 @@
+v0.5.0 测试后 store 核对（2026-12-31 01:48）
+真机 md5: e5f0ddc844c219647adde8be06280337  /data/user/0/io.github.autsunset.legadovox/files/legado_copy/3aa6f5693686f0a119cc32ac27200b742924aac70ec49922407ff46ede856e12.json
+备份 md5: e5f0ddc844c219647adde8be06280337  (v050\store-before.json → evidence\136-v050安装前用户store备份.json)
+一致 → 本轮验证未改动用户抄书记录（lastLineKey=0:1419:640c0a12，entries 193，当前行「空中退去 太阳」）。

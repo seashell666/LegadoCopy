@@ -1,0 +1,10 @@
+v0.5.0 版本与装机核对（2026-12-31 01:44–01:47）
+- build.gradle: versionCode 8 / versionName "0.5.0"，包名 com.seashell.legadocopy，应用名「抄书证道」，图标沿用楠木树脂凤凰。
+- APK: module\app\build\outputs\apk\release\app-release.apk，209935 字节，sha256 038835a22104ef47d6e7601cffdba2f8873dc8d4b5456e489d899286ad55a1bf
+- 真机 dumpsys package com.seashell.legadocopy:
+    versionCode=8 minSdk=26 targetSdk=34
+    versionName=0.5.0
+    lastUpdateTime=2026-12-31 01:44:31
+- 安装方式：adb push 到 /data/local/tmp/x.apk → su 0 pm install -r；安装后已删除 /data/local/tmp/x.apk。
+- 测试结束：前台还给 com.yunx.app；Legado 仍停在抄书模式（pid 2161）；守护 legadocopy_watch pid 29003 心跳 2026-12-31 01:46:49，expire=2027-01-06 23:40:41，incidents 0。
+- 用户 store 只读：md5 e5f0ddc844c219647adde8be06280337（与 v050\store-before.json 一致；lastLineKey=0:1419:640c0a12，entries 193，当前行输入「空中退去 太阳」）。

@@ -1,0 +1,16 @@
+v0.5.0 真机日志摘录（/data/adb/lspd/log/modules_2026-12-30T20:41:14.156714.log，pid 2161 = Legado Vox，01:45–01:47）
+（前面 00:17–00:22 的行是 v0.4.1 上一轮的记录，略）
+
+2026-12-31T01:45:33.361 LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=2,2,2,2
+2026-12-31T01:45:33.631 LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+2026-12-31T01:45:33.632 LegadoCopy: keyboard height=1210, subPages=4
+2026-12-31T01:46:37.637 LegadoCopy: copy paginate: top=337.36798, bottom=2936.632, height=2599.2642, pages=2,2,2,2
+2026-12-31T01:46:37.637 LegadoCopy: keyboard height=0, subPages=4
+2026-12-31T01:46:58.979 LegadoCopy: caret placed at 3/8 (tap x=620)
+2026-12-31T01:46:59.178 LegadoCopy: copy paginate: top=337.36798, bottom=1978.0, height=1640.6321, pages=2,2,2,2
+2026-12-31T01:46:59.179 LegadoCopy: keyboard height=1210, subPages=4
+
+说明：
+- 键盘弹出（height=1640.63，maxPair≈819.8）：intra=301.31×0.90694≈273.3，gap≈546.5，一对=819.8，pages=2,2,2,2（4 页 × 2 对）。
+- 无键盘（height=2599.26）：不缩，intra=301.31，gap=602.63，一对=903.93，2 对=1807.9<2599，第 3 对 2711>2599 → 也是 pages=2,2,2,2。
+- 本轮全程只读用户 store：没派发 commitText/删除键，只点了一下抄写行（光标移到 3/8），store md5 与安装前备份一致（e5f0ddc8…，见证据 136/138）。
